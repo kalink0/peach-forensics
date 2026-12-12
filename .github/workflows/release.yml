@@ -22,6 +22,10 @@ jobs:
         include:
           - os: ubuntu-24.04
             artifact_name: peach-linux
+          # Native aarch64 build (same approach as the dual macOS jobs:
+          # DuckDB/SQLite are bundled from C/C++, so no cross-compile).
+          - os: ubuntu-24.04-arm
+            artifact_name: peach-linux-aarch64
           - os: windows-latest
             artifact_name: peach-windows
           - os: macos-latest
