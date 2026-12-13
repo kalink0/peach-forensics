@@ -87,6 +87,10 @@ jobs:
         include:
           - os: ubuntu-24.04
             artifact_name: peach-linux
+          # Native aarch64 build (same approach as the dual macOS jobs:
+          # DuckDB/SQLite are bundled from C/C++, so no cross-compile).
+          - os: ubuntu-24.04-arm
+            artifact_name: peach-linux-aarch64
           - os: windows-latest
             artifact_name: peach-windows
           - os: macos-latest
@@ -215,6 +219,11 @@ jobs:
         with:
           name: peach-linux
 
+      - name: Download Linux aarch64 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: peach-linux-aarch64
+
       - name: Download macOS artifact
         uses: actions/download-artifact@v4
         with:
@@ -236,6 +245,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           DATE=$(date -u '+%Y-%m-%d')
+          # peach-linux-*.tar.gz matches both peach-linux-… and peach-linux-aarch64-…
           gh release create nightly \
             --repo ${{ github.repository }} \
             --title "Nightly Build (${DATE})" \
