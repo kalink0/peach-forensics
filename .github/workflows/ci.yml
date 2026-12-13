@@ -2,13 +2,15 @@ name: CI
 
 on:
   pull_request:
+  # Manual runs (e.g. verify ubuntu-24.04-arm on a branch without a PR).
+  workflow_dispatch:
 
 # One run per PR at a time — a new push to the same PR cancels whatever CI
 # run was still going for the commit it replaces, instead of letting both
 # finish (same class of waste as the push+pull_request double-trigger this
-# workflow used to have).
+# workflow used to have). workflow_dispatch falls back to the ref.
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -36,7 +38,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-latest, macos-latest]
+        # ubuntu-24.04-arm: native aarch64, same as release/nightly — no cross-compile.
+        os: [ubuntu-24.04, ubuntu-24.04-arm, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
