@@ -2,6 +2,16 @@
 
 All notable changes to Peach will be documented in this file.
 
+## Unreleased
+
+### New Features
+
+- **Linux aarch64 builds** — releases and the nightly build now include a native Linux aarch64 (ARM64) binary, `peach-linux-aarch64-<version>.tar.gz`. It is built and tested on an ARM64 runner, not cross-compiled. Contributed by Andrea Lazzarotto.
+
+### Changed Behavior
+
+- **Linux x86_64 download renamed** — the Linux x86_64 release asset is now called `peach-linux-x86_64-<version>.tar.gz` instead of `peach-linux-<version>.tar.gz`, so the two Linux downloads are named by architecture. The binary itself is unchanged. Scripts that download the old file name need to be updated. The Windows and macOS asset names are unchanged.
+
 ## v0.11.0 - 2026-11-07
 
 ### New Features
