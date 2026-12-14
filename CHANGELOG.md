@@ -2,7 +2,7 @@
 
 All notable changes to Peach will be documented in this file.
 
-## Unreleased
+## v0.12.0 - 2026-12-14
 
 ### New Features
 
