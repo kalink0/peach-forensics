@@ -2,6 +2,23 @@
 
 All notable changes to Peach will be documented in this file.
 
+## Unreleased
+
+### New Features
+
+- **Tagging rules — `message_like`, `process_name`, `process_name_not`** — three new match keys for porting selections written as SQL `LIKE`. `message_like` matches the whole message against a pattern where `%` is any text, for example a log format string with its arguments replaced (`'Discoverable mode changed from % to %, posting notification'`). As in SQLite's `LIKE`, ASCII letter case is ignored; `_` is an ordinary character. `process_name` matches the last part of the process path (`sharingd` for `/usr/libexec/sharingd`), and `process_name_not` excludes processes. See the user guide's tagging section.
+- **AUL rule pack: macOS rules from DLEAPP** — 18 new rules, ported from DLEAPP's macOS Unified Log artifacts: authorization rights (authd), Gatekeeper scans, Disk Arbitration, XProtect and MRT scans, shutdown/reboot requests, sudo commands, screencapture launches, App Sandbox requests (secinitd), sleep/wake and wake reasons, USB mass storage identifiers, login window sessions and iOS device connections (usbmuxd), as 16 `aul_macos_*` files. Two more match iOS too and are named without the prefix: `aul_tcc_requests` (tccd `AUTHREQ_*` lines; 12,037 on a real iOS 18.0.1 archive) and `aul_battery_center` (BatteryCenter power sources and devices; 1,624 there). Each rule is scoped to the process DLEAPP names. They follow DLEAPP's own measurements on macOS 11.2.1, 14.6.1 and 15.4 and have not been checked against macOS data in Peach.
+- **AUL rule pack: app interaction deletes** — `aul_app_interaction_deletes` (tag `app_interaction_deletes`) tags an app process asking CoreSpotlight to delete donated interactions, as iLEAPP reports it. For WhatsApp, iLEAPP saw such a line when a chat was deleted or a group with no other members was left. Not for a deleted message or a cleared chat.
+- **AUL: entries without a readable message are counted and shown** — after an AUL load, Peach now reports how many entries carry the parser's note ("Failed to get string message from UUIDText file: …" and similar) instead of their message text, per file, in the load result and in the Activity Log. This makes a missing, empty or incomplete uuidtext/dsc folder visible by its effect on the data. Before, an empty or incomplete uuidtext folder was accepted with no warning at all.
+
+### Changed Behavior
+
+- **AUL extractions without uuidtext are loaded instead of refused** — a raw `diagnostics` extraction with no `uuidtext` folder used to fail with an error. It is now loaded, and the entries without a readable message are counted and shown (see above). Time, process ID, level, subsystem, category, the decoded argument values (in the entry's fields) and statedumps stay usable; message text and process path need uuidtext. On a real iOS subset with no uuidtext, 34,257 of 34,355 entries had no readable message. Subsystem and category matched the complete load, and 85.6% still had decoded arguments.
+- **AUL AirDrop and media playback rules narrowed** — `aul_airdrop` (v2) and `aul_media_playback` (v2) now follow iLEAPP's and DLEAPP's selections by Apple's log format strings, scoped by process, subsystem and category, instead of short message substrings (AirDrop) or the whole `MediaRemote` category (media). On a real iOS 18.0.1 archive the old media rule tagged 3,489 entries, mostly `POWER: … power callback` lines, and the new one tags 2 now-playing changes. The selection is split across several rule files with the same tag (`airdrop`: 11 files incl. share sheet; `media_playback`: 2). Re-tag a loaded session to drop the old tags.
+- **Kernel unlock lines scoped to `/kernel`** — `apfs is being UN-locked`, `is now UN-locked` and `Sending notification for volume` moved from `aul_unlock_sessions` (v4) to the new `aul_unlock_kernel_volume` (same tag `unlock_sessions`), which only matches entries from `/kernel`. When used to search, the `log` command writes entries with these strings in its arguments. On the iOS 18.0.1 archive all 59 such entries came from `/kernel`.
+- **CarPlay** — new `aul_carplay_accessory_disconnect` (tag `carplay_connection`): the CarPlay process's ExternalAccessory disconnect messages carrying the accessory connection ID (iLEAPP).
+- AUL rule pack: 53 → 85 rules in total.
+
 ## v0.12.0 - 2026-12-14
 
 ### New Features

@@ -248,15 +248,8 @@ mod tests {
     use crate::model::event_id::{EventId, SequenceCounter, SourceFileId};
     use chrono::Utc;
 
-    fn temp_path(name: &str, ext: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!(
-            "peach-export-test-{}-{}-{name}.{ext}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ))
+    fn temp_path(name: &str, ext: &str) -> crate::test_support::TempFile {
+        crate::test_support::TempFile::new("export", &format!("{name}.{ext}"))
     }
 
     fn seed_db(conn: &duckdb::Connection, messages: &[&str]) -> Vec<EventId> {

@@ -200,7 +200,12 @@ activity-log-records-skipped = { $count ->
     [one] { $count } Datensatz übersprungen, statt seine Datei abzubrechen
    *[other] { $count } Datensätze übersprungen, statt ihre Datei abzubrechen
 }
+activity-log-unresolved-messages = { $count ->
+    [one] { $count } Eintrag ohne lesbare Nachricht (stattdessen Hinweis des Parsers)
+   *[other] { $count } Einträge ohne lesbare Nachricht (stattdessen Hinweis des Parsers)
+}
 activity-log-per-file = Pro Datei:
+activity-log-file-unresolved = { $count } ohne lesbare Nachricht
 activity-log-file-entries = { $path }: { $entries ->
     [one] { $entries } Eintrag
    *[other] { $entries } Einträge
@@ -581,6 +586,11 @@ load-records-skipped = { $count ->
    *[other] { $count } Datensätze übersprungen („Fehlerhafte Datensätze überspringen“ war aktiv)
 }
 load-records-skipped-help = Aufschlüsselung pro Datei und Gründe im Aktivitätsprotokoll.
+load-unresolved-messages = { $count ->
+    [one] { $count } von { $entries } Einträgen hat keine lesbare Nachricht
+   *[other] { $count } von { $entries } Einträgen haben keine lesbare Nachricht
+} (uuidtext fehlt oder ist unvollständig?)
+load-unresolved-messages-help = Der Parser konnte den Nachrichtentext dieser Einträge nicht finden, meist weil die uuidtext- oder dsc-Daten der Extraktion fehlen oder unvollständig sind. Jeder solche Eintrag zeigt statt der Nachricht den Hinweis des Parsers und keinen Prozesspfad. Zeit, Prozess-ID, Subsystem, Kategorie und die dekodierten Argumentwerte (in den Feldern des Eintrags) werden wie gewohnt geladen. Tagging-Regeln, die auf den Nachrichtentext prüfen, greifen bei diesen Einträgen nicht.
 load-files-skipped = { $count ->
     [one] { $count } Datei übersprungen
    *[other] { $count } Dateien übersprungen

@@ -21,14 +21,27 @@ selecting either just works, no manual restructuring needed:
   (`uuidtext/`) sit as two separate directory trees, mirroring their layout on
   the live device. Select either the `diagnostics` folder itself (with
   `uuidtext` next to it as a sibling) or their common parent folder — both are
-  detected automatically. Selecting `diagnostics` alone, with no `uuidtext`
-  anywhere nearby, fails fast with an explicit error rather than silently
-  producing a timeline where almost every message is an unresolved
-  placeholder (which is what happened before this detection existed — a
-  219 MB real-device export came back ~98% unresolved, because
+  detected automatically. (Before this detection existed, a 219 MB
+  real-device export came back ~98% unresolved, because
   `LogarchiveProvider`'s string-lookup paths assume the flattened bundle
   layout and silently look in the wrong place for a raw extraction's split
-  layout).
+  layout.)
+- **Without uuidtext:** an extraction whose `diagnostics` has no `uuidtext`
+  next to it — or whose `uuidtext` is empty or incomplete — is still loaded.
+  The message text and process path come from uuidtext/dsc, so the affected
+  entries carry the parser's note ("Failed to get string message from
+  UUIDText file: …", "Unknown shared string message", …) as their message
+  and no process path. Everything the tracev3 data holds itself is kept:
+  time, process ID, level, subsystem, category, and the decoded argument
+  values (`fields.message_entries`, searchable like any field). Statedumps
+  stay fully readable. On a real iOS 26 subset (34,355 entries) with an
+  empty uuidtext, 34,257 entries carried the note, subsystem and category
+  were identical to the complete load, and 85.6% still had decoded
+  arguments. Peach counts these entries per file and shows the count after
+  the load and in the Activity Log ("… have no readable message"), so a
+  missing or incomplete uuidtext is visible by its effect on the data, not
+  only by the folder layout. Tagging rules that match message text do not
+  fire on these entries; rules on subsystem or category do.
 - macOS AppleDouble files (`._0000000000000036.tracev3`), which macOS writes
   next to every file it copies to exFAT/FAT volumes or SMB shares, are
   ignored like the archive's other non-log files (`Info.plist`,
@@ -50,7 +63,7 @@ selecting either just works, no manual restructuring needed:
   cache regenerated), that entry's format string is gone for good — no
   extraction can recover it. Expect a meaningful fraction of unresolved
   messages on any real device history, independent of the layout-detection
-  above.
+  above; they are part of the per-file count described above.
 - No config-driven field-mapping — the mapping above is fixed, not
   TOML-configurable like the text parser.
 

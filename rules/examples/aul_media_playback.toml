@@ -1,20 +1,44 @@
-# AUL pattern-of-life: the MediaRemote category — now-playing state with the
-# originating app's bundle id, playback state changes, and route
-# information (duration, elapsed time, AirPlay target names). Activity and
-# alibi evidence. Matches on AUL's structured `category` field, not a
-# message substring. Predicates from "Apple Unified Log Predicates in
-# iLEAPP: The Reference" (Alexis Brignoni):
-# leapps.org/blog-post?post=2026-08-01-unified-log-predicate-reference
-# — "logarchive media playback".
+# AUL pattern-of-life: media now-playing state. iLEAPP's "logarchive media
+# playback" selection, rebuilt from Apple's log format strings in commit
+# e5be4aa6 (2026-11-22): subsystem com.apple.amp.mediaremote, 9 mediaremoted
+# formats (aul_media_playback) or 3 MediaRemote library formats from any
+# process (aul_media_playback_any_process) — a now-playing app, client,
+# player or item change, playback state or rate, a route, a system endpoint
+# change or the AirPlay active state. iLEAPP: a row shows that the state was
+# logged at that time, not that a person watched or listened; 484 rows on its
+# 14 images (iOS 12.4-26.6), none on four of them.
+#
+# Source: iLEAPP scripts/artifacts/logarchive.py at 60c65f71 (2026-12-20), https://github.com/abrignoni/iLEAPP
+# (artifact logarchive_media_playback).
+# `message_like` is the source's SQL LIKE pattern as written: `%` is any run
+# of characters, ASCII case is ignored as in SQLite's LIKE, `_` is literal.
+#
+# Version 2 replaces version 1's whole `category = "MediaRemote"` (Sarah
+# Edwards' category, via the iLEAPP predicate reference). On a 6.4M-record
+# iOS 18.0.1 load that category held 3,489 entries, most of them
+# mediaremoted 'POWER: ... power callback' lines; this selection held 2
+# (ActiveNowPlayingPlayer and PlaybackState changes for YouTube).
 
 [rule]
 name = "aul_media_playback"
-description = "Media now-playing state, playback changes, and route info"
-version = "1"
+description = "Now-playing app/player/state, playback rate and route changes from mediaremoted (Apple format strings)"
+version = "2"
 
 [rule.match]
 sourcetype = "aul"
-category = "MediaRemote"
+subsystem = "com.apple.amp.mediaremote"
+process_name = "mediaremoted"
+message_like = [
+    "[AccessoryController] Routes changed: Output=% System=% Input=%",
+    "[MRDNowPlayingClient] ActiveNowPlayingPlayer changed from % to % for %",
+    "[MRDNowPlayingOriginClient] ActiveNowPlayingClient changed from % to %",
+    "[MRDNowPlayingPlayerClient] PlaybackState changed from % to % for %",
+    "[MRDNowPlayingPlayerClient] isPlaying changed to % for %",
+    "[MRDNowPlayingPlayerClient] playbackRate changed to % for %",
+    "[MRDRRC] route: % bundleIdentifier: %, emittedEvent: %",
+    "[MediaServerNowPlayingDataSource] Now playing app change notification received. New now playing app display ID = %",
+    "[MediaServerNowPlayingDataSource] Now playing app is playing did change notification received. Playing = %",
+]
 
 [rule.tag]
 value = "media_playback"

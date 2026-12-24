@@ -1,0 +1,37 @@
+# AUL (macOS): authd 'Succeeded authorizing right', 'Failed to authorize
+# right' and '... authenticated as user ... for right' entries. Each names the
+# right and the requesting program; the 'authenticated as user' entry also
+# names the account whose credentials were accepted. DLEAPP: many grants go
+# to system daemons with no person involved (mdmclient's
+# com.apple.ServiceManagement.daemons.modify grants were 94 of the macOS 15.4
+# rows). 157/471/107 rows on DLEAPP's three images.
+#
+# The 'authenticated as user' / system.login.screensaver substrings in
+# aul_unlock_sessions.toml (Thesis Friday #26) tag the screen-unlock subset of
+# the same lines.
+#
+# Source: DLEAPP scripts/artifacts/macosUnifiedLogs.py, last changed in db95328
+# (2026-11-25), reviewed at ecc2e77: https://github.com/abrignoni/DLEAPP
+# DLEAPP's test images: dleapp_macos_bigsur (macOS 11.2.1),
+# evidencelocker_macos14 (macOS 14.6.1) and the unified log store of a macOS
+# 15.4 MacBook Pro logical extraction (mvs2026_macbookpro_macos15). Not
+# checked against macOS data here.
+# `message_like` is the source's SQL LIKE pattern as written: `%` is any run
+# of characters, ASCII case is ignored as in SQLite's LIKE, `_` is literal.
+
+[rule]
+name = "aul_macos_authorization_rights"
+description = "authd authorization rights granted, refused, or satisfied by a named account (macOS)"
+version = "1"
+
+[rule.match]
+sourcetype = "aul"
+process_name = "authd"
+message_like = [
+    "Succeeded authorizing right %",
+    "Failed to authorize right %",
+    "% authenticated as user % for right %",
+]
+
+[rule.tag]
+value = "authorization_rights"

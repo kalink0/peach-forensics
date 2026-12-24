@@ -575,6 +575,13 @@ pub struct ActivityFileCount {
     /// same as if skip mode had never been used).
     #[serde(default)]
     pub records_skipped: usize,
+    /// AUL entries from this file whose message is the parser's placeholder
+    /// note instead of the logged text (`parsers::aul::is_unresolved_message`).
+    /// `#[serde(default)]` like `records_skipped`: entries written before
+    /// this field existed read as `0` — they were not counted, which the
+    /// Activity Log cannot tell apart from "none".
+    #[serde(default)]
+    pub unresolved_messages: usize,
 }
 
 /// One rule's contribution to a load or re-tag's tagging pass, as recorded
@@ -1288,6 +1295,7 @@ mod tests {
                 path: source_path.to_string(),
                 inserted: 1000,
                 records_skipped: 3,
+                unresolved_messages: 7,
             }],
             tags_by_rule: vec![ActivityRuleCount {
                 rule_name: "evtx_logon_success".to_string(),
@@ -1330,6 +1338,7 @@ mod tests {
                 path: "/evidence/system.evtx".to_string(),
                 inserted: 1000,
                 records_skipped: 3,
+                unresolved_messages: 7,
             }]
         );
         assert_eq!(
@@ -1442,6 +1451,27 @@ mod tests {
                 version: None,
             }]
         );
+    }
+
+    /// A `per_file` JSON blob written before `unresolved_messages` existed
+    /// must still deserialize, as `0`.
+    #[test]
+    fn per_file_without_unresolved_messages_deserializes_as_zero() {
+        let conn = Connection::open_in_memory().unwrap();
+        setup_session_schema(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO activity_log
+                (operation, started_at, finished_at, source_path, sourcetype,
+                 status, error, entries_inserted, tags_applied, skipped,
+                 per_file, tags_by_rule, skip_bad_records_enabled)
+             VALUES ('load', 1, 2, '/e/a', 'aul', 'ok', NULL, 5, 0, '[]', ?1, '[]', 0)",
+            params!["[{\"path\": \"/e/a\", \"inserted\": 5, \"records_skipped\": 1}]"],
+        )
+        .unwrap();
+
+        let entries = all_activity_log_entries(&conn).unwrap();
+        assert_eq!(entries[0].per_file[0].records_skipped, 1);
+        assert_eq!(entries[0].per_file[0].unresolved_messages, 0);
     }
 
     /// A `tags_by_rule` JSON blob written before `version` existed

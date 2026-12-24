@@ -198,12 +198,21 @@ fn render_entry(ui: &mut egui::Ui, entry: &ActivityLogEntry) {
         );
     }
 
+    let total_unresolved: usize = entry.per_file.iter().map(|f| f.unresolved_messages).sum();
+    if total_unresolved > 0 {
+        ui.colored_label(
+            egui::Color32::from_rgb(230, 160, 0),
+            crate::fl!("activity-log-unresolved-messages", count = total_unresolved),
+        )
+        .on_hover_text(crate::fl!("load-unresolved-messages-help"));
+    }
+
     // Only worth a separate breakdown for a multi-file load — a single
     // file's count already duplicates the summary line above and the
     // source path line, so showing it again here would be noise. A skipped-
     // records count is the exception: worth showing even for one file,
     // since it's not duplicated anywhere else.
-    if entry.per_file.len() > 1 || total_records_skipped > 0 {
+    if entry.per_file.len() > 1 || total_records_skipped > 0 || total_unresolved > 0 {
         ui.label(crate::fl!("activity-log-per-file"));
         for file in &entry.per_file {
             let line = if file.records_skipped > 0 {
@@ -220,7 +229,15 @@ fn render_entry(ui: &mut egui::Ui, entry: &ActivityLogEntry) {
                     entries = file.inserted
                 )
             };
-            ui.label(format!("  {line}"));
+            if file.unresolved_messages > 0 {
+                let unresolved = crate::fl!(
+                    "activity-log-file-unresolved",
+                    count = file.unresolved_messages
+                );
+                ui.label(format!("  {line} — {unresolved}"));
+            } else {
+                ui.label(format!("  {line}"));
+            }
         }
     }
 
@@ -270,6 +287,7 @@ mod tests {
                 path: "/evidence/system.evtx".to_string(),
                 inserted: 1000,
                 records_skipped: 0,
+                unresolved_messages: 0,
             }],
             tags_by_rule: vec![ActivityRuleCount {
                 rule_name: "evtx_logon_success".to_string(),

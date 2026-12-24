@@ -147,7 +147,9 @@ version format if you just want the rules for something other than Peach:
   term and process
   cheatsheet](https://thesisfriday.com/unified-log-search-terms-cheatsheet/),
   and Lionel
-  Notari's [ios-unifiedlogs.com](https://www.ios-unifiedlogs.com/).
+  Notari's [ios-unifiedlogs.com](https://www.ios-unifiedlogs.com/). The
+  macOS rules (`aul_macos_*`) follow [DLEAPP](https://github.com/abrignoni/DLEAPP)'s
+  macOS Unified Log artifacts.
 - **EVTX** — cross-checked against [Microsoft's official Security Auditing
   event
   reference](https://learn.microsoft.com/windows/security/threat-protection/auditing/)

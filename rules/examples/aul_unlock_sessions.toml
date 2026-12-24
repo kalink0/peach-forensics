@@ -79,6 +79,13 @@
 #   "success=YES" (not matched here) also fires on a rejected passcode and
 #   on Face ID.
 #
+# Version 4: "apfs is being UN-locked", "is now UN-locked" and "Sending
+# notification for volume" moved to aul_unlock_kernel_volume.toml (same tag),
+# scoped there to process /kernel as in DLEAPP's "Unified Logs - Screen
+# Unlock" artifact: the `log` command writes entries carrying two of these
+# strings in its arguments when it is used to search. The citations above
+# still apply to the moved strings.
+#
 # Acquisition caveat (Thesis Friday, "The stop rule"): in one 67-minute
 # acquisition window the author counted 158 kernel keybag unlock lines and
 # 370 keybag transition lines in an hour with no unlock in the reference
@@ -88,7 +95,7 @@
 [rule]
 name = "aul_unlock_sessions"
 description = "Unlock session duration, authentication method and outcome, kernel keybag/volume unlock endpoint"
-version = "3"
+version = "4"
 
 [rule.match]
 sourcetype = "aul"
@@ -98,10 +105,7 @@ message_contains = [
     "Processed authentication request",
     "Unlock attempt succeeded",
     "Transition: locked ->",
-    "apfs is being UN-locked",
-    "is now UN-locked",
     "handle_async_keybag_unlock",
-    "Sending notification for volume",
     "lock button source",
     "lockScreenImmediateFromTouchIDPress",
     "authenticated as user",

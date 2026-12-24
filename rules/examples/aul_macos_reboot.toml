@@ -1,0 +1,28 @@
+# AUL (macOS): /sbin/shutdown 'halt by' / 'reboot by' (aul_macos_shutdown) and
+# /sbin/reboot 'rebooted by' (aul_macos_reboot) entries, naming the account
+# that ran the command. DLEAPP: a shutdown or restart made another way, such
+# as from the Apple menu, was not tested. 5/5/0 rows on DLEAPP's three
+# images. Logout/restart/shutdown through loginwindow is tagged by
+# aul_macos_login_sessions.toml.
+#
+# Source: DLEAPP scripts/artifacts/macosUnifiedLogs.py, last changed in db95328
+# (2026-11-25), reviewed at ecc2e77: https://github.com/abrignoni/DLEAPP
+# DLEAPP's test images: dleapp_macos_bigsur (macOS 11.2.1),
+# evidencelocker_macos14 (macOS 14.6.1) and the unified log store of a macOS
+# 15.4 MacBook Pro logical extraction (mvs2026_macbookpro_macos15). Not
+# checked against macOS data here.
+# `message_like` is the source's SQL LIKE pattern as written: `%` is any run
+# of characters, ASCII case is ignored as in SQLite's LIKE, `_` is literal.
+
+[rule]
+name = "aul_macos_reboot"
+description = "reboot 'rebooted by' lines naming the requesting account (macOS)"
+version = "1"
+
+[rule.match]
+sourcetype = "aul"
+process_name = "reboot"
+message_like = "rebooted by %"
+
+[rule.tag]
+value = "shutdown_reboot"

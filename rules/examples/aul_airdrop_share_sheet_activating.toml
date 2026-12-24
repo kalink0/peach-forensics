@@ -1,0 +1,39 @@
+# AUL pattern-of-life: AirDrop and the share sheet. One branch of the
+# selection that iLEAPP's "logarchive AirDrop" artifact and DLEAPP's
+# "Unified Logs - AirDrop" artifact make; the branches are split into
+# separate rule files (same tag) because a Peach rule ANDs its conditions.
+# Both sources state that the selection was derived from Apple's log format
+# strings and measured logs, and that a row shows the text was logged at that
+# time, not that a file was sent or received. How long one AirDrop ID stays
+# in use is not established.
+#
+# Sources: iLEAPP scripts/artifacts/logarchive.py at 60c65f71 (2026-12-20), https://github.com/abrignoni/iLEAPP
+# (commit e5be4aa6, 2026-11-22, artifact logarchive_airdrop); DLEAPP scripts/artifacts/macosUnifiedLogs.py, last changed in db95328
+# (2026-11-25), reviewed at ecc2e77: https://github.com/abrignoni/DLEAPP
+# (artifact macosUnifiedLogAirDrop). The 73 sharingd format strings are
+# identical in both.
+# `message_like` is the source's SQL LIKE pattern as written: `%` is any run
+# of characters, ASCII case is ignored as in SQLite's LIKE, `_` is literal.
+#
+# Share sheet entries are part of iLEAPP's AirDrop artifact (iOS), so they
+# carry the same tag. DLEAPP's macOS artifact has no share sheet branch.
+#
+# This branch: exactly 'Activating com.apple.sharing.sharesheet' in subsystem
+# com.apple.ShareSheet, category ShareSheet, from a process other than
+# sharingd (iLEAPP). The text was matched in any process by aul_airdrop
+# version 1.
+
+[rule]
+name = "aul_airdrop_share_sheet_activating"
+description = "Share sheet activation outside sharingd"
+version = "1"
+
+[rule.match]
+sourcetype = "aul"
+subsystem = "com.apple.ShareSheet"
+category = "ShareSheet"
+process_name_not = "sharingd"
+message = "Activating com.apple.sharing.sharesheet"
+
+[rule.tag]
+value = "airdrop"

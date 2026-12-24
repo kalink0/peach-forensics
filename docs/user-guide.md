@@ -234,6 +234,42 @@ message_prefix = "UILocked:"
 
 An empty prefix never matches.
 
+`message_like` matches the *whole* message against a pattern in which `%`
+stands for any run of characters (none, or many, line breaks included); every
+other character is taken literally. A string or array of strings, matching if
+any pattern fits. Use it for a log format string with its arguments replaced
+by `%`, where fixed text follows an argument:
+
+```toml
+[rule.match]
+sourcetype = "aul"
+subsystem = "com.apple.sharing"
+message_like = "Discoverable mode changed from % to %, posting notification"
+```
+
+It follows SQL `LIKE` as SQLite runs it, which is what iLEAPP and DLEAPP use
+for their Unified Log selections: ASCII letter case is ignored (`%transfer%`
+also matches `Transfer`). Two differences: `_` is an ordinary character, not a
+single-character wildcard, and there is no escape character, so a pattern
+cannot ask for a literal `%`. An empty pattern never matches.
+
+`process_name` matches the last `/`-separated part of the process (AUL's full
+image path, journald's identifier), ignoring ASCII case — the equivalent of
+`process LIKE '%/sharingd'`. A process logged by bare name, without a `/`, is
+its own last part. `process_name_not` matches when the entry has a process and
+its name is none of the given ones; an entry without a process never matches
+it. Both take a string or an array of strings:
+
+```toml
+[rule.match]
+sourcetype = "aul"
+subsystem = "com.apple.ShareSheet"
+process_name_not = "sharingd"
+message = "Activating com.apple.sharing.sharesheet"
+```
+
+To require one exact path instead, use `process = "/kernel"`.
+
 `event_data` matches fields of an EVTX record's payload — its `EventData`, or
 the single `UserData` element for providers that log there (Terminal Services
 does) — with an inline table whose pairs must all be equal:
@@ -250,10 +286,15 @@ Values compare by type, so the TOML has to use the type the record carries:
 with `event_id`/`provider`, since field names repeat across events. An empty
 table never matches, and it never matches a non-EVTX entry.
 
-`rules/examples/aul_*.toml` is a pattern-of-life rule pack for AUL (51 rule
+`rules/examples/aul_*.toml` is a pattern-of-life rule pack for AUL (85 rule
 files covering human presence/handling, communication and input, application
 activity, connectivity, device state and power, media/audio/camera, motion
-and vehicle, and emergency SOS) — most predicates are sourced from "Apple
+and vehicle, and emergency SOS, plus macOS system activity in the
+`aul_macos_*` files: authorization rights, Gatekeeper/XProtect scans, disk
+mounts, sudo, sleep/wake, login sessions, connected iOS devices and more,
+ported from [DLEAPP](https://github.com/abrignoni/DLEAPP)'s macOS Unified Log
+artifacts). Some tags are spread over several files that each cover one
+branch of the source's selection (`airdrop` has 11) — most predicates are sourced from "Apple
 Unified Log Predicates in iLEAPP: The Reference" (Alexis Brignoni),
 leapps.org/blog-post?post=2026-08-01-unified-log-predicate-reference, with a
 handful of newer, higher-precision ones (dialed-number recovery via

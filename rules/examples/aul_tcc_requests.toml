@@ -1,0 +1,32 @@
+# AUL: tccd 'AUTHREQ_' entries (AUTHREQ_CTX, AUTHREQ_SUBJECT,
+# AUTHREQ_ATTRIBUTION, AUTHREQ_RESULT). DLEAPP groups the entries of one
+# request by message ID within one tccd process; a rule tags each entry. The
+# authValue/authReason values are reported as stored, their meaning is not
+# established. These are requests tccd logged; TCC.db holds the stored access
+# entries. High volume: 9,244/39,067/10,891 requests on DLEAPP's three images
+# (more entries than requests). DLEAPP's artifact is macOS-only, but tccd
+# writes the same lines on iOS: 12,037 on a 6.4M-record iOS 18.0.1 load
+# (AUTHREQ_CTX/AUTHREQ_RESULT for services such as
+# kTCCServiceBluetoothAlways).
+#
+# Source: DLEAPP scripts/artifacts/macosUnifiedLogs.py, last changed in db95328
+# (2026-11-25), reviewed at ecc2e77: https://github.com/abrignoni/DLEAPP
+# DLEAPP's test images: dleapp_macos_bigsur (macOS 11.2.1),
+# evidencelocker_macos14 (macOS 14.6.1) and the unified log store of a macOS
+# 15.4 MacBook Pro logical extraction (mvs2026_macbookpro_macos15). Not
+# checked against macOS data here.
+# `message_like` is the source's SQL LIKE pattern as written: `%` is any run
+# of characters, ASCII case is ignored as in SQLite's LIKE, `_` is literal.
+
+[rule]
+name = "aul_tcc_requests"
+description = "tccd privacy (TCC) access request lines AUTHREQ_*"
+version = "1"
+
+[rule.match]
+sourcetype = "aul"
+process_name = "tccd"
+message_like = "AUTHREQ_%"
+
+[rule.tag]
+value = "tcc_requests"

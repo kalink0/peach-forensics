@@ -1,0 +1,26 @@
+# AUL (macOS): sudo entries containing 'COMMAND='. Each carries, as sudo
+# wrote it, the invoking account, PWD, USER and COMMAND. DLEAPP: installer
+# package scripts run sudo too (5 of the 7 macOS 14.6.1 rows had a working
+# folder under PKInstallSandbox). 0/7/0 rows on DLEAPP's three images.
+#
+# Source: DLEAPP scripts/artifacts/macosUnifiedLogs.py, last changed in db95328
+# (2026-11-25), reviewed at ecc2e77: https://github.com/abrignoni/DLEAPP
+# DLEAPP's test images: dleapp_macos_bigsur (macOS 11.2.1),
+# evidencelocker_macos14 (macOS 14.6.1) and the unified log store of a macOS
+# 15.4 MacBook Pro logical extraction (mvs2026_macbookpro_macos15). Not
+# checked against macOS data here.
+# `message_like` is the source's SQL LIKE pattern as written: `%` is any run
+# of characters, ASCII case is ignored as in SQLite's LIKE, `_` is literal.
+
+[rule]
+name = "aul_macos_sudo_commands"
+description = "sudo command lines with working folder, target account and command (macOS)"
+version = "1"
+
+[rule.match]
+sourcetype = "aul"
+process_name = "sudo"
+message_like = "%COMMAND=%"
+
+[rule.tag]
+value = "sudo_commands"

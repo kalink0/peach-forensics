@@ -45,6 +45,37 @@ use thiserror::Error;
 /// lines in. Exact case, no whitespace trimming; an empty prefix is dropped
 /// like the other prefix keys.
 ///
+/// `message_like` matches the *whole* message against a pattern in which
+/// `%` stands for any run of characters (including none, and including line
+/// breaks); every other character is literal. A string or array of strings,
+/// matching if any pattern fits. It exists because iLEAPP and DLEAPP select
+/// Unified Log entries by Apple's log format strings with each argument
+/// replaced by a wildcard (`'Discoverable mode changed from % to %, posting
+/// notification'`), and neither a prefix nor a substring test can express a
+/// fixed text that comes *after* an argument. Unlike every other key here the
+/// comparison ignores ASCII letter case, because the sources' selections run
+/// on SQLite, whose `LIKE` folds ASCII case, and DLEAPP states that folding as
+/// part of its selection (a term such as `%transfer%` is meant to catch
+/// `Transfer` too); a case-sensitive port would silently select less than the
+/// source does. Non-ASCII letters compare exactly, as in SQLite. Deliberate
+/// differences from SQL `LIKE`: `_` is literal rather than a single-character
+/// wildcard (in a format string it is part of the text, as in
+/// `_externalAccessoryDisconnected`), and there is no escape character (no
+/// pattern needs a literal `%`). An empty pattern is dropped, like an empty
+/// prefix.
+///
+/// `process_name` compares the last `/`-separated segment of the normalized
+/// `process` field (AUL's full image path, journald's identifier) against a
+/// string or any string of an array — the `process_image_path LIKE
+/// '%/sharingd'` condition those sources put on most selections, and like
+/// that `LIKE` it ignores ASCII case. A value without a `/` is its own last
+/// segment, which covers images logged by bare name (iLEAPP's
+/// `process_image_path = 'CarPlay'`, DLEAPP's `'/kernel'`).
+/// `process_name_not` is its negation for the one source condition that
+/// excludes a process (`NOT LIKE '%/sharingd'`): it matches when the entry
+/// has a process and its name is none of the given ones, and never when the
+/// entry has no process at all — the same result SQL gives for a `NULL` path.
+///
 /// `event_data` is an inline table of field/value pairs that must all equal
 /// the same-named field of an EVTX record's payload — its `EventData`, or the
 /// `UserData` element for providers that log there (see
@@ -71,6 +102,16 @@ pub struct Rule {
     /// `message_prefix` values, prepared exactly like `subsystem_prefixes`.
     #[serde(skip)]
     message_prefixes: Vec<String>,
+    /// `message_like` patterns, each pre-split at its `%` wildcards (see
+    /// [`like_matches`]). Empty patterns are dropped like empty prefixes.
+    #[serde(skip)]
+    message_like_patterns: Vec<Vec<String>>,
+    /// `process_name` values (exact last path segments).
+    #[serde(skip)]
+    process_names: Vec<String>,
+    /// `process_name_not` values (exact last path segments to exclude).
+    #[serde(skip)]
+    excluded_process_names: Vec<String>,
     /// `message_contains` needles, precomputed once from
     /// `rule.match_fields` here at parse time rather than rebuilt on every
     /// [`Rule::matches`] call. Import-time tagging runs `matches()` once per
@@ -120,6 +161,13 @@ impl Rule {
         rule.category_prefixes =
             non_empty_match_strings(&rule.rule.match_fields, "category_prefix");
         rule.message_prefixes = non_empty_match_strings(&rule.rule.match_fields, "message_prefix");
+        rule.message_like_patterns =
+            non_empty_match_strings(&rule.rule.match_fields, "message_like")
+                .iter()
+                .map(|pattern| pattern.split('%').map(str::to_string).collect())
+                .collect();
+        rule.process_names = match_strings(&rule.rule.match_fields, "process_name");
+        rule.excluded_process_names = match_strings(&rule.rule.match_fields, "process_name_not");
         Ok(rule)
     }
 
@@ -150,6 +198,22 @@ impl Rule {
                     self.message_prefixes
                         .iter()
                         .any(|prefix| actual.starts_with(prefix.as_str()))
+                }),
+                "message_like" => message.is_some_and(|actual| {
+                    self.message_like_patterns
+                        .iter()
+                        .any(|segments| like_matches(segments, actual))
+                }),
+                "process_name" => process_name(sourcetype, fields).is_some_and(|name| {
+                    self.process_names
+                        .iter()
+                        .any(|wanted| wanted.eq_ignore_ascii_case(name))
+                }),
+                "process_name_not" => process_name(sourcetype, fields).is_some_and(|name| {
+                    !self
+                        .excluded_process_names
+                        .iter()
+                        .any(|excluded| excluded.eq_ignore_ascii_case(name))
                 }),
                 "subsystem_prefix" => normalized_field("subsystem", sourcetype, fields)
                     .or_else(|| fields.get("subsystem"))
@@ -340,6 +404,64 @@ fn normalized_field<'a>(
     }
 }
 
+/// The last `/`-separated segment of the entry's normalized `process` field
+/// (resolved like the `process` key), or `None` when it has none.
+fn process_name<'a>(sourcetype: &str, fields: &'a serde_json::Value) -> Option<&'a str> {
+    normalized_field("process", sourcetype, fields)
+        .or_else(|| fields.get("process"))
+        .and_then(serde_json::Value::as_str)
+        .and_then(|path| path.rsplit('/').next())
+}
+
+/// Whether `text` as a whole fits a `message_like` pattern given as its
+/// pieces between `%` wildcards (`"a%b%c"` → `["a", "b", "c"]`), ignoring
+/// ASCII case. The first piece must start the text and the last must end it;
+/// the pieces between are found left to right without overlapping. Taking
+/// the leftmost occurrence of each middle piece is enough for a pattern whose
+/// only wildcard is `%`: any later occurrence would leave less text for the
+/// rest.
+///
+/// Works on bytes so no lowercased copy is allocated per call (this runs
+/// once per entry and rule on multi-million-entry imports). That is sound
+/// for UTF-8: ASCII folding leaves bytes of multi-byte characters alone, and
+/// a valid UTF-8 piece can only match a valid UTF-8 text at character
+/// boundaries.
+fn like_matches(segments: &[String], text: &str) -> bool {
+    let Some((first, rest)) = segments.split_first() else {
+        return false;
+    };
+    let text = text.as_bytes();
+    let first = first.as_bytes();
+    let Some((last, middle)) = rest.split_last() else {
+        return text.eq_ignore_ascii_case(first);
+    };
+    if text.len() < first.len() || !text[..first.len()].eq_ignore_ascii_case(first) {
+        return false;
+    }
+    let mut remaining = &text[first.len()..];
+    for piece in middle {
+        let piece = piece.as_bytes();
+        match find_ignore_ascii_case(remaining, piece) {
+            Some(at) => remaining = &remaining[at + piece.len()..],
+            None => return false,
+        }
+    }
+    let last = last.as_bytes();
+    remaining.len() >= last.len()
+        && remaining[remaining.len() - last.len()..].eq_ignore_ascii_case(last)
+}
+
+/// Byte offset of the first occurrence of `needle` in `haystack`, ignoring
+/// ASCII case. An empty needle is found at 0 (two adjacent `%`).
+fn find_ignore_ascii_case(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() {
+        return Some(0);
+    }
+    haystack
+        .windows(needle.len())
+        .position(|window| window.eq_ignore_ascii_case(needle))
+}
+
 /// Owned copy of one `match` key's string list (see
 /// [`toml_value_as_strings`]) — empty when the key is absent or malformed.
 fn match_strings(match_fields: &toml::Table, key: &str) -> Vec<String> {
@@ -365,7 +487,8 @@ fn non_empty_match_strings(match_fields: &toml::Table, key: &str) -> Vec<String>
 }
 
 /// Reads a `match` value (`message_contains`, `message_prefix`,
-/// `subsystem_prefix`, `category_prefix`) as a list
+/// `message_like`, `subsystem_prefix`, `category_prefix`, `process_name`,
+/// `process_name_not`) as a list
 /// of strings to search for, accepting either a bare string or an array of
 /// strings. Any other shape (e.g. an integer) yields an empty list, so a
 /// malformed rule simply never matches rather than panicking.
@@ -563,8 +686,9 @@ mod tests {
 
         assert!(any("Unlock attempt succeeded: no"));
         assert!(any("handle_async_keybag_unlock"));
-        assert!(any("Sending notification for volume"));
-        assert!(any("apfs is now UN-locked"));
+        // Moved to aul_unlock_kernel_volume.toml, scoped to /kernel there.
+        assert!(!any("Sending notification for volume"));
+        assert!(!any("apfs is now UN-locked"));
         assert!(any(
             "-[LWDefaultScreenLockUI loginPressed:] |      Attempt #: 2"
         ));
@@ -577,6 +701,253 @@ mod tests {
         assert!(any("pam_authenticate failed: 9"));
         assert!(any("Unlock succeeded, with password"));
         assert!(!any("Attempt #: 2"));
+    }
+
+    fn aul_entry(
+        rule: &Rule,
+        process: &str,
+        subsystem: &str,
+        category: &str,
+        message: &str,
+    ) -> bool {
+        rule.matches(
+            "aul",
+            None,
+            Some(message),
+            &serde_json::json!({ "process": process, "subsystem": subsystem, "category": category }),
+        )
+    }
+
+    /// The kernel volume lines count only from /kernel: the `log` command
+    /// writes the same strings in its arguments when it is used to search.
+    #[test]
+    fn shipped_unlock_kernel_volume_rule_is_scoped_to_the_kernel() {
+        let rule = shipped_rule("aul_unlock_kernel_volume.toml");
+        let line = "(apfs) handle_async_keybag_unlock:6567: disk1s8 apfs is being UN-locked!";
+        assert!(aul_entry(&rule, "/kernel", "", "", line));
+        assert!(aul_entry(&rule, "/kernel", "", "", "apfs is now UN-locked"));
+        assert!(aul_entry(
+            &rule,
+            "/kernel",
+            "",
+            "",
+            "Sending notification for volume disk1s2: unlocked"
+        ));
+        assert!(!aul_entry(
+            &rule,
+            "/usr/bin/log",
+            "",
+            "",
+            "Sending notification for volume disk1s2: unlocked"
+        ));
+        assert!(!aul_entry(
+            &rule,
+            "/kernel",
+            "",
+            "",
+            "handle_async_keybag_unlock"
+        ));
+    }
+
+    /// The replaced media rule no longer takes the whole MediaRemote
+    /// category (mostly power callbacks on a real load), only the cited
+    /// format strings. Lines are verbatim from that load.
+    #[test]
+    fn shipped_media_playback_rule_takes_format_strings_not_the_category() {
+        let rule = shipped_rule("aul_media_playback.toml");
+        let mrd = "/usr/libexec/mediaremoted";
+        let sub = "com.apple.amp.mediaremote";
+        assert!(aul_entry(
+            &rule,
+            mrd,
+            sub,
+            "NowPlaying",
+            "[MRDNowPlayingPlayerClient] PlaybackState changed from Unknown to Paused for origin-iPhone-1280262988/client-com.google.ios.youtube-509 (YouTube)/player-MediaRemote-DefaultPlayer"
+        ));
+        assert!(!aul_entry(
+            &rule,
+            mrd,
+            sub,
+            "MediaRemote",
+            "POWER: Did recieve power callback CanSleep-3CCAA247-6DD1-441F-A9B3-7239978788DB"
+        ));
+        // Right text, wrong process: the mediaremoted formats are scoped.
+        assert!(!aul_entry(
+            &rule,
+            "/System/Library/CoreServices/SpringBoard.app/SpringBoard",
+            sub,
+            "NowPlaying",
+            "[MRDNowPlayingPlayerClient] isPlaying changed to YES for x"
+        ));
+    }
+
+    /// AirDrop branches keep the source's process/subsystem/category scope.
+    #[test]
+    fn shipped_airdrop_rules_keep_their_scope() {
+        let formats = shipped_rule("aul_airdrop.toml");
+        let sharingd = "/usr/libexec/sharingd";
+        let line = "Discoverable mode changed from Off to Everyone, posting notification";
+        assert!(aul_entry(
+            &formats,
+            sharingd,
+            "com.apple.sharing",
+            "AirDrop",
+            line
+        ));
+        assert!(aul_entry(
+            &formats,
+            sharingd,
+            "com.apple.sharing",
+            "AirDropUI",
+            line
+        ));
+        assert!(!aul_entry(
+            &formats,
+            sharingd,
+            "com.apple.sharing",
+            "Daemon",
+            line
+        ));
+        assert!(!aul_entry(
+            &formats,
+            "/usr/bin/other",
+            "com.apple.sharing",
+            "AirDrop",
+            line
+        ));
+        // Version 1 took "AirDrop ID" anywhere in a message; the format
+        // strings anchor it.
+        assert!(aul_entry(
+            &formats,
+            sharingd,
+            "com.apple.sharing",
+            "AirDrop",
+            "Current AirDrop ID is 1a2b3c4d5e6f"
+        ));
+        assert!(!aul_entry(
+            &formats,
+            sharingd,
+            "com.apple.sharing",
+            "AirDrop",
+            "Rotated AirDrop ID 1a2b3c4d5e6f"
+        ));
+
+        let activating = shipped_rule("aul_airdrop_share_sheet_activating.toml");
+        let text = "Activating com.apple.sharing.sharesheet";
+        assert!(aul_entry(
+            &activating,
+            "/usr/libexec/ShareSheetUI",
+            "com.apple.ShareSheet",
+            "ShareSheet",
+            text
+        ));
+        assert!(!aul_entry(
+            &activating,
+            sharingd,
+            "com.apple.ShareSheet",
+            "ShareSheet",
+            text
+        ));
+
+        let dump = shipped_rule("aul_airdrop_state_dump.toml");
+        assert!(aul_entry(
+            &dump,
+            sharingd,
+            "",
+            "",
+            "SharingDaemon State\nModel: Mac"
+        ));
+        assert!(!aul_entry(
+            &dump,
+            sharingd,
+            "com.apple.sharing",
+            "",
+            "SharingDaemon State"
+        ));
+
+        let transfer = shipped_rule("aul_airdrop_sharingd_transfer.toml");
+        assert!(aul_entry(
+            &transfer,
+            sharingd,
+            "com.apple.sharing",
+            "AirDrop",
+            "Transfer 1 done"
+        ));
+        assert!(!aul_entry(
+            &transfer,
+            sharingd,
+            "com.apple.sharing",
+            "AirDropUI",
+            "Transfer 1 done"
+        ));
+    }
+
+    #[test]
+    fn shipped_app_interaction_deletes_rule_skips_searchd_and_named_classes() {
+        let rule = shipped_rule("aul_app_interaction_deletes.toml");
+        let sub = "com.apple.corespotlight";
+        let line = "(net.whatsapp.WhatsApp) deleteInteractionsWithGroupIdentifiers, protectionClass:(null), identifiers number:1";
+        assert!(aul_entry(
+            &rule,
+            "/System/Library/PrivateFrameworks/IMCore.framework/imagent.app/imagent",
+            sub,
+            "",
+            line
+        ));
+        assert!(!aul_entry(
+            &rule,
+            "/System/Library/Frameworks/CoreSpotlight.framework/searchd",
+            sub,
+            "",
+            line
+        ));
+        assert!(!aul_entry(
+            &rule,
+            "/usr/sbin/imagent",
+            sub,
+            "",
+            "(x) deleteInteractionsWithGroupIdentifiers, protectionClass:NSFileProtectionComplete, identifiers number:1"
+        ));
+    }
+
+    #[test]
+    fn shipped_macos_rules_are_scoped_to_their_process() {
+        let sudo = shipped_rule("aul_macos_sudo_commands.toml");
+        let cmd = "  kalinko : PWD=/Users/k ; USER=root ; COMMAND=/usr/bin/true";
+        assert!(aul_entry(&sudo, "/usr/bin/sudo", "", "", cmd));
+        assert!(!aul_entry(&sudo, "/usr/bin/log", "", "", cmd));
+
+        let usb = shipped_rule("aul_macos_usb_mass_storage.toml");
+        assert!(aul_entry(
+            &usb,
+            "/kernel",
+            "",
+            "",
+            "USBMSC Identifier (non-unique): 123 0x1 0x2 0x3, 4"
+        ));
+        assert!(!aul_entry(
+            &usb,
+            "/usr/libexec/kernel",
+            "",
+            "",
+            "USBMSC Identifier (non-unique): 123"
+        ));
+
+        let sleep = shipped_rule("aul_macos_sleep_wake_kernel.toml");
+        assert!(aul_entry(
+            &sleep,
+            "/kernel",
+            "",
+            "",
+            "PMRD: kIOMessageSystemWillSleep[1] to pid 123, loginwindow (0x0)"
+        ));
+        assert!(!aul_entry(
+            &sleep,
+            "/kernel",
+            "",
+            "",
+            "PMRD: kIOMessageSystemWillSleep[1] to pid 99, WindowServer"
+        ));
     }
 
     /// Search terms added from the published cheatsheet. No full verbatim
@@ -1506,6 +1877,174 @@ value = "airplane_mode"
                 "message_prefix = {value} must not match"
             );
         }
+    }
+
+    fn like_rule(patterns: &str) -> Rule {
+        Rule::from_toml_str(&format!(
+            "[rule]\nname = \"l\"\n[rule.match]\nmessage_like = {patterns}\n[rule.tag]\nvalue = \"t\"\n"
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn message_like_matches_the_whole_message_with_percent_wildcards() {
+        let none = serde_json::json!({});
+        let rule = like_rule("\"Discoverable mode changed from % to %, posting notification\"");
+        let hit = |m: &str| rule.matches("aul", None, Some(m), &none);
+
+        assert!(hit(
+            "Discoverable mode changed from Off to Everyone, posting notification"
+        ));
+        assert!(hit(
+            "Discoverable mode changed from <private> to <private>, posting notification"
+        ));
+        // An argument may be empty.
+        assert!(hit(
+            "Discoverable mode changed from  to , posting notification"
+        ));
+        // Anchored at both ends.
+        assert!(!hit(
+            "Discoverable mode changed from Off to Everyone, posting notification!"
+        ));
+        assert!(!hit(
+            "x Discoverable mode changed from Off to Everyone, posting notification"
+        ));
+        // Fixed text after the argument is required.
+        assert!(!hit("Discoverable mode changed from Off to Everyone"));
+        assert!(!rule.matches("aul", None, None, &none));
+    }
+
+    /// ASCII case is folded like SQLite's LIKE, which the ported selections
+    /// run on; non-ASCII letters compare exactly, as there.
+    #[test]
+    fn message_like_ignores_ascii_case_only() {
+        let none = serde_json::json!({});
+        let rule = like_rule("\"%transfer%\"");
+        assert!(rule.matches("aul", None, Some("Transfer 12 changed"), &none));
+        assert!(rule.matches("aul", None, Some("new TRANSFER"), &none));
+        assert!(rule.matches("aul", None, Some("transfer"), &none));
+        assert!(!rule.matches("aul", None, Some("trans fer"), &none));
+
+        let umlaut = like_rule("\"Ä%\"");
+        assert!(umlaut.matches("aul", None, Some("Änderung"), &none));
+        assert!(!umlaut.matches("aul", None, Some("änderung"), &none));
+        // Multi-byte text around an ASCII piece is handled on char boundaries.
+        let mid = like_rule("\"%ok%\"");
+        assert!(mid.matches("aul", None, Some("äöü OK ß"), &none));
+    }
+
+    #[test]
+    fn message_like_wildcards_span_line_breaks_and_underscore_is_literal() {
+        let none = serde_json::json!({});
+        let dump = like_rule("[\"SharingDaemon State\", \"SharingDaemon State\\n%\"]");
+        assert!(dump.matches("aul", None, Some("SharingDaemon State"), &none));
+        assert!(dump.matches(
+            "aul",
+            None,
+            Some("SharingDaemon State\nModel: iPhone\nBattery: 80"),
+            &none
+        ));
+        assert!(!dump.matches("aul", None, Some("SharingDaemon State dump"), &none));
+
+        let underscore = like_rule("\"-[EAAccessoryManager _externalAccessoryDisconnected:]: %\"");
+        assert!(underscore.matches(
+            "aul",
+            None,
+            Some("-[EAAccessoryManager _externalAccessoryDisconnected:]: connectionID 7"),
+            &none
+        ));
+        // SQL LIKE would let `_` stand for the `X`; here it is literal.
+        assert!(!underscore.matches(
+            "aul",
+            None,
+            Some("-[EAAccessoryManager XexternalAccessoryDisconnected:]: connectionID 7"),
+            &none
+        ));
+    }
+
+    /// Middle pieces must appear in order and must not overlap the last one.
+    #[test]
+    fn message_like_finds_middle_pieces_in_order_without_overlap() {
+        let none = serde_json::json!({});
+        let rule = like_rule("\"a%bc%c\"");
+        assert!(rule.matches("aul", None, Some("abcc"), &none));
+        assert!(rule.matches("aul", None, Some("a bc bc c"), &none));
+        // `bc` then a separate final `c` are needed; "abc" has only one `c`.
+        assert!(!rule.matches("aul", None, Some("abc"), &none));
+        assert!(!rule.matches("aul", None, Some("acbc"), &none));
+        // Adjacent wildcards (`%%`) behave like one.
+        let double = like_rule("\"Mode     %%\"");
+        assert!(double.matches("aul", None, Some("Mode     Everyone"), &none));
+        assert!(double.matches("aul", None, Some("Mode     "), &none));
+    }
+
+    #[test]
+    fn message_like_with_empty_or_malformed_values_never_matches() {
+        for value in ["\"\"", "[\"\"]", "[]", "42"] {
+            assert!(
+                !like_rule(value).matches("aul", None, Some(""), &serde_json::json!({})),
+                "message_like = {value} must not match"
+            );
+        }
+    }
+
+    #[test]
+    fn process_name_compares_the_last_path_segment_ignoring_ascii_case() {
+        let rule = Rule::from_toml_str(
+            "[rule]\nname = \"p\"\n[rule.match]\nsourcetype = \"aul\"\nprocess_name = [\"sharingd\", \"CarPlay\"]\n[rule.tag]\nvalue = \"t\"\n",
+        )
+        .unwrap();
+        let proc = |p: &str| serde_json::json!({ "process": p });
+
+        assert!(rule.matches("aul", None, None, &proc("/usr/libexec/sharingd")));
+        assert!(rule.matches("aul", None, None, &proc("CarPlay")));
+        assert!(rule.matches(
+            "aul",
+            None,
+            None,
+            &proc("/Applications/CarPlay.app/CarPlay")
+        ));
+        assert!(!rule.matches("aul", None, None, &proc("/usr/libexec/sharingd2")));
+        assert!(!rule.matches("aul", None, None, &proc("/usr/libexec/xsharingd")));
+        // LIKE '%/sharingd' folds ASCII case, and so does this key.
+        assert!(rule.matches("aul", None, None, &proc("/usr/libexec/Sharingd")));
+        // The name is the last segment only, not a suffix of the path.
+        assert!(!rule.matches("aul", None, None, &proc("/sharingd/helper")));
+        assert!(!rule.matches("aul", None, None, &serde_json::json!({})));
+    }
+
+    #[test]
+    fn process_name_not_requires_a_process_that_is_not_listed() {
+        let rule = Rule::from_toml_str(
+            "[rule]\nname = \"p\"\n[rule.match]\nsourcetype = \"aul\"\nprocess_name_not = \"sharingd\"\n[rule.tag]\nvalue = \"t\"\n",
+        )
+        .unwrap();
+        let proc = |p: &str| serde_json::json!({ "process": p });
+
+        assert!(rule.matches(
+            "aul",
+            None,
+            None,
+            &proc("/System/Library/PrivateFrameworks/ShareSheet.framework/ShareSheetUI")
+        ));
+        assert!(!rule.matches("aul", None, None, &proc("/usr/libexec/sharingd")));
+        // No process at all: like SQL's NULL NOT LIKE, no match.
+        assert!(!rule.matches("aul", None, None, &serde_json::json!({})));
+    }
+
+    /// journald's normalized `process` (its identifier) works the same way.
+    #[test]
+    fn process_name_uses_the_normalized_process_field() {
+        let rule = Rule::from_toml_str(
+            "[rule]\nname = \"p\"\n[rule.match]\nprocess_name = \"sshd\"\n[rule.tag]\nvalue = \"t\"\n",
+        )
+        .unwrap();
+        assert!(rule.matches(
+            "journald",
+            None,
+            None,
+            &serde_json::json!({ "SYSLOG_IDENTIFIER": "sshd" })
+        ));
     }
 
     /// The key ANDs with the other conditions like every other key, so a

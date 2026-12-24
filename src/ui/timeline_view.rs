@@ -1390,7 +1390,8 @@ mod tests {
     #[test]
     fn visible_columns_preserves_column_order_and_respects_visibility_flags() {
         let db_path = temp_db_path("visible-columns");
-        let mut view = TimelineView::new(db_path, temp_sqlite_path("session"));
+        let session_sqlite = temp_sqlite_path("session");
+        let mut view = TimelineView::new(db_path.to_path_buf(), session_sqlite.to_path_buf());
         view.show_host_column = true;
         view.show_category_column = true;
         // Move Host ahead of Timestamp, so order is provably not just
@@ -1428,7 +1429,8 @@ mod tests {
     #[test]
     fn reopen_connection_still_works_afterward() {
         let db_path = temp_db_path("reopen");
-        let view = TimelineView::new(db_path.clone(), temp_sqlite_path("session"));
+        let session_sqlite = temp_sqlite_path("session");
+        let view = TimelineView::new(db_path.to_path_buf(), session_sqlite.to_path_buf());
         let first = view.try_clone_conn().unwrap();
         first.execute("CREATE TABLE t (x INTEGER)", []).unwrap();
         drop(first);
@@ -1446,7 +1448,8 @@ mod tests {
     #[test]
     fn reopen_connection_before_the_file_ever_existed_is_a_no_op() {
         let db_path = temp_db_path("reopen-empty");
-        let view = TimelineView::new(db_path.clone(), temp_sqlite_path("session"));
+        let session_sqlite = temp_sqlite_path("session");
+        let view = TimelineView::new(db_path.to_path_buf(), session_sqlite.to_path_buf());
 
         // No try_clone_conn() call yet — self.conn is already None, and
         // reopen_connection() must tolerate that instead of panicking.
@@ -1465,7 +1468,8 @@ mod tests {
     #[test]
     fn the_memory_limit_is_applied_when_the_database_is_opened() {
         let db_path = temp_db_path("memory-limit-on-open");
-        let mut view = TimelineView::new(db_path.clone(), temp_sqlite_path("session"));
+        let session_sqlite = temp_sqlite_path("session");
+        let mut view = TimelineView::new(db_path.to_path_buf(), session_sqlite.to_path_buf());
         view.set_memory_limit_mb(512);
 
         let conn = view.try_clone_conn().unwrap();
@@ -1479,7 +1483,8 @@ mod tests {
     #[test]
     fn changing_the_memory_limit_applies_to_an_open_database_and_survives_a_reopen() {
         let db_path = temp_db_path("memory-limit-change");
-        let mut view = TimelineView::new(db_path.clone(), temp_sqlite_path("session"));
+        let session_sqlite = temp_sqlite_path("session");
+        let mut view = TimelineView::new(db_path.to_path_buf(), session_sqlite.to_path_buf());
         drop(view.try_clone_conn().unwrap());
 
         view.set_memory_limit_mb(768);
@@ -1513,29 +1518,14 @@ mod tests {
         assert_eq!(query.split_whitespace().count(), 2);
     }
 
-    fn temp_db_path(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!(
-            "peach-timeline-view-test-{}-{}-{name}.duckdb",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ))
+    fn temp_db_path(name: &str) -> crate::test_support::TempFile {
+        crate::test_support::TempFile::new("timeline-view", &format!("{name}.duckdb"))
     }
 
     /// No test here exercises the analyst-tags merge, so this just needs to
-    /// be some path `rusqlite::Connection::open` can create — doesn't need
-    /// cleanup, the OS temp dir is expected to be transient.
-    fn temp_sqlite_path(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!(
-            "peach-timeline-view-test-{}-{}-{name}.sqlite",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ))
+    /// be some path `rusqlite::Connection::open` can create.
+    fn temp_sqlite_path(name: &str) -> crate::test_support::TempFile {
+        crate::test_support::TempFile::new("timeline-view", &format!("{name}.sqlite"))
     }
 
     fn seed_db(path: &std::path::Path, messages: &[&str]) {
@@ -1584,7 +1574,9 @@ mod tests {
         seed_db(&db_path, &["hello", "world", "hello again"]);
         let ctx = egui::Context::default();
 
-        let mut view = TimelineView::new(db_path.clone(), temp_sqlite_path("session"));
+        let session_sqlite = temp_sqlite_path("session");
+
+        let mut view = TimelineView::new(db_path.to_path_buf(), session_sqlite.to_path_buf());
         view.set_query(Query::parse("hello"));
         wait_for_count(&mut view, &ctx);
 
@@ -1612,7 +1604,9 @@ mod tests {
         seed_db(&db_path, &["hello", "world", "hello again"]);
         let ctx = egui::Context::default();
 
-        let mut view = TimelineView::new(db_path.clone(), temp_sqlite_path("session"));
+        let session_sqlite = temp_sqlite_path("session");
+
+        let mut view = TimelineView::new(db_path.to_path_buf(), session_sqlite.to_path_buf());
         view.set_query(Query::parse("hello"));
         wait_for_count(&mut view, &ctx);
         // `set_query` alone must not touch the unfiltered total — it only
@@ -1642,7 +1636,9 @@ mod tests {
         let db_path = temp_db_path("distinct-tags-fresh-read");
         seed_db(&db_path, &["hello"]);
 
-        let view = TimelineView::new(db_path.clone(), temp_sqlite_path("session"));
+        let session_sqlite = temp_sqlite_path("session");
+
+        let view = TimelineView::new(db_path.to_path_buf(), session_sqlite.to_path_buf());
         assert_eq!(view.distinct_tags(), Vec::<String>::new());
 
         {
@@ -1683,7 +1679,9 @@ mod tests {
         seed_db(&db_path, &["alpha", "beta", "beta", "beta"]);
         let ctx = egui::Context::default();
 
-        let mut view = TimelineView::new(db_path.clone(), temp_sqlite_path("session"));
+        let session_sqlite = temp_sqlite_path("session");
+
+        let mut view = TimelineView::new(db_path.to_path_buf(), session_sqlite.to_path_buf());
         view.set_query(Query::parse("alpha"));
         // Supersede immediately, before the first background count can
         // possibly have landed — simulates fast typing outrunning a query.
@@ -1700,7 +1698,9 @@ mod tests {
         seed_db(&db_path, &["one", "two", "three"]);
         let ctx = egui::Context::default();
 
-        let mut view = TimelineView::new(db_path.clone(), temp_sqlite_path("session"));
+        let session_sqlite = temp_sqlite_path("session");
+
+        let mut view = TimelineView::new(db_path.to_path_buf(), session_sqlite.to_path_buf());
         view.refresh();
         wait_for_count(&mut view, &ctx);
 
@@ -1720,7 +1720,9 @@ mod tests {
         seed_db(&db_path, &["one", "two", "three"]);
         let ctx = egui::Context::default();
 
-        let mut view = TimelineView::new(db_path.clone(), temp_sqlite_path("session"));
+        let session_sqlite = temp_sqlite_path("session");
+
+        let mut view = TimelineView::new(db_path.to_path_buf(), session_sqlite.to_path_buf());
         view.refresh();
         wait_for_count(&mut view, &ctx);
         wait_for_total(&mut view, &ctx);
@@ -1766,7 +1768,9 @@ mod tests {
         seed_db(&db_path, &["one", "two", "three"]);
         let ctx = egui::Context::default();
 
-        let mut view = TimelineView::new(db_path.clone(), temp_sqlite_path("session"));
+        let session_sqlite = temp_sqlite_path("session");
+
+        let mut view = TimelineView::new(db_path.to_path_buf(), session_sqlite.to_path_buf());
         view.set_query(Query::default());
         wait_for_count(&mut view, &ctx);
 
@@ -1833,7 +1837,7 @@ mod tests {
         }
 
         let ctx = egui::Context::default();
-        let mut view = TimelineView::new(db_path.clone(), sqlite_path);
+        let mut view = TimelineView::new(db_path.to_path_buf(), sqlite_path.to_path_buf());
         view.set_query(Query::default());
         wait_for_count(&mut view, &ctx);
         view.ensure_window(0);
@@ -1870,7 +1874,9 @@ mod tests {
         seed_db(&db_path, &["one", "two", "three"]);
         let ctx = egui::Context::default();
 
-        let mut view = TimelineView::new(db_path.clone(), temp_sqlite_path("session"));
+        let session_sqlite = temp_sqlite_path("session");
+
+        let mut view = TimelineView::new(db_path.to_path_buf(), session_sqlite.to_path_buf());
         view.set_query(Query::default());
         wait_for_count(&mut view, &ctx);
 
@@ -1897,7 +1903,9 @@ mod tests {
         seed_db(&db_path, &["alpha", "beta", "beta"]);
         let ctx = egui::Context::default();
 
-        let mut view = TimelineView::new(db_path.clone(), temp_sqlite_path("session"));
+        let session_sqlite = temp_sqlite_path("session");
+
+        let mut view = TimelineView::new(db_path.to_path_buf(), session_sqlite.to_path_buf());
         view.set_query(Query::parse("alpha"));
         wait_for_count(&mut view, &ctx);
         view.ensure_window(0);

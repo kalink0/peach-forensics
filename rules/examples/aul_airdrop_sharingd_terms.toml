@@ -1,0 +1,43 @@
+# AUL pattern-of-life: AirDrop and the share sheet. One branch of the
+# selection that iLEAPP's "logarchive AirDrop" artifact and DLEAPP's
+# "Unified Logs - AirDrop" artifact make; the branches are split into
+# separate rule files (same tag) because a Peach rule ANDs its conditions.
+# Both sources state that the selection was derived from Apple's log format
+# strings and measured logs, and that a row shows the text was logged at that
+# time, not that a file was sent or received. How long one AirDrop ID stays
+# in use is not established.
+#
+# Sources: iLEAPP scripts/artifacts/logarchive.py at 60c65f71 (2026-12-20), https://github.com/abrignoni/iLEAPP
+# (commit e5be4aa6, 2026-11-22, artifact logarchive_airdrop); DLEAPP scripts/artifacts/macosUnifiedLogs.py, last changed in db95328
+# (2026-11-25), reviewed at ecc2e77: https://github.com/abrignoni/DLEAPP
+# (artifact macosUnifiedLogAirDrop). The 73 sharingd format strings are
+# identical in both.
+# `message_like` is the source's SQL LIKE pattern as written: `%` is any run
+# of characters, ASCII case is ignored as in SQLite's LIKE, `_` is literal.
+#
+# This branch (DLEAPP only, not in iLEAPP): sharingd messages containing
+# 'SDAirDropSendService' or 'discovered endpoint:', or starting with
+# 'SDAirDropReceiveService', 'Starting AirDrop', 'Attempting Stop AirDrop' or
+# 'MetricEvent 'com.apple.sharing.AirDrop.'. DLEAPP took these terms from
+# messages on its tested macOS images; no source is cited for what they mean
+# beyond their own words.
+
+[rule]
+name = "aul_airdrop_sharingd_terms"
+description = "sharingd AirDrop send/receive service, discovered endpoint, start/stop and metric messages (macOS)"
+version = "1"
+
+[rule.match]
+sourcetype = "aul"
+process_name = "sharingd"
+message_like = [
+    "%SDAirDropSendService%",
+    "%discovered endpoint:%",
+    "SDAirDropReceiveService%",
+    "Starting AirDrop%",
+    "Attempting Stop AirDrop%",
+    "MetricEvent 'com.apple.sharing.AirDrop.%",
+]
+
+[rule.tag]
+value = "airdrop"

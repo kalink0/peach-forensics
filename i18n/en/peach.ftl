@@ -259,7 +259,14 @@ activity-log-records-skipped = { $count ->
     [one] { $count } record skipped instead of failing its file
    *[other] { $count } records skipped instead of failing their file
 }
+# Apple Unified Log only; see load-unresolved-messages.
+activity-log-unresolved-messages = { $count ->
+    [one] { $count } entry without a readable message (parser note instead)
+   *[other] { $count } entries without a readable message (parser note instead)
+}
 activity-log-per-file = Per file:
+# Appended to a per-file line; see activity-log-unresolved-messages.
+activity-log-file-unresolved = { $count } without a readable message
 # One line per file; $path is the file path.
 activity-log-file-entries = { $path }: { $entries ->
     [one] { $entries } entry
@@ -730,6 +737,16 @@ load-records-skipped = { $count ->
 }
 # "Activity Log" is the name of a Peach window.
 load-records-skipped-help = See Activity Log for the per-file breakdown and reasons.
+# Apple Unified Log only. $count entries (of $entries loaded) were loaded with a
+# note from the parser in place of their message text. "uuidtext" is the name
+# of a folder in the extraction; keep it as is.
+load-unresolved-messages = { $count ->
+    [one] { $count } of { $entries } entries has no readable message
+   *[other] { $count } of { $entries } entries have no readable message
+} (uuidtext missing or incomplete?)
+# Tooltip for load-unresolved-messages and activity-log-unresolved-messages.
+# "uuidtext" and "dsc" are folder names; keep them as is.
+load-unresolved-messages-help = The parser could not find these entries' message text, usually because the extraction's uuidtext or dsc data is missing or incomplete. Each such entry shows the parser's note instead of the message, and no process path. Time, process ID, subsystem, category and the decoded argument values (in the entry's fields) are loaded as usual. Tagging rules that match message text do not fire on these entries.
 load-files-skipped = { $count ->
     [one] { $count } file skipped
    *[other] { $count } files skipped

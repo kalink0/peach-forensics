@@ -1,0 +1,41 @@
+# AUL: com.apple.BatteryCenter 'Found power source: {...}' and 'Found
+# device: <BCBatteryDevice: ...>' entries — DLEAPP's "Battery Center Power
+# Sources" and "Battery Center Devices" artifacts, which also split the
+# message into columns; Peach tags the entry and keeps the message whole.
+# Howard Oakley (cited by DLEAPP) reports these come from the BatteryCenter
+# framework added in macOS Sonoma, list wireless keyboards, mice and
+# trackpads, a USB UPS and a notebook's internal battery, and are written
+# only once a Battery widget has been installed since the Mac started:
+# https://eclecticlight.co/2024/06/21/how-macos-keeps-an-eye-on-ups-and-wireless-devices/
+# DLEAPP: the Big Sur and 15.4 stores held no BatteryCenter entry at all,
+# which is not evidence that no accessory was connected; on 14.6.1 all 8 + 8
+# entries described the internal battery, so an accessory or UPS entry was
+# not exercised. The same entries occur on iOS (DLEAPP refers to iLEAPP's
+# Battery Center artifact measuring them on iOS images): 1,624 on a
+# 6.4M-record iOS 18.0.1 load, 1,610 from SpringBoard and 14 from
+# BatteriesAvocadoWidgetExtension.
+#
+# Source: DLEAPP scripts/artifacts/macosUnifiedLogs.py, last changed in db95328
+# (2026-11-25), reviewed at ecc2e77: https://github.com/abrignoni/DLEAPP
+# DLEAPP's test images: dleapp_macos_bigsur (macOS 11.2.1),
+# evidencelocker_macos14 (macOS 14.6.1) and the unified log store of a macOS
+# 15.4 MacBook Pro logical extraction (mvs2026_macbookpro_macos15). Not
+# checked against macOS data here.
+# `message_like` is the source's SQL LIKE pattern as written: `%` is any run
+# of characters, ASCII case is ignored as in SQLite's LIKE, `_` is literal.
+
+[rule]
+name = "aul_battery_center"
+description = "BatteryCenter power source and battery device listings (internal battery, wireless accessories, UPS)"
+version = "1"
+
+[rule.match]
+sourcetype = "aul"
+subsystem = "com.apple.BatteryCenter"
+message_like = [
+    "%Found power source: {%",
+    "%Found device: <BCBatteryDevice:%",
+]
+
+[rule.tag]
+value = "battery_center"

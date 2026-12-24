@@ -194,6 +194,15 @@ struct LoadSummary {
     /// Sum of `per_file_records_skipped`'s values — this load's total
     /// records skipped, across every file.
     records_skipped: usize,
+    /// AUL entries per file whose message is the parser's placeholder note
+    /// instead of the logged text ([`crate::parsers::aul::is_unresolved_message`]:
+    /// uuidtext missing, empty or incomplete, or a bad offset). Same
+    /// path-keyed shape as `per_file_records_skipped`; a file absent here
+    /// had none. The entries are loaded with everything else they carry —
+    /// this only makes the gap visible.
+    per_file_unresolved_messages: std::collections::BTreeMap<String, usize>,
+    /// Sum of `per_file_unresolved_messages`' values.
+    unresolved_messages: usize,
     /// `import_tags` counts for *this load's* files only, grouped by
     /// `rule_name` — filled in by `run_load` itself (a single follow-up
     /// query after `run_sequential`/`run_parallel` returns, scoped to
@@ -253,6 +262,9 @@ enum LoadState {
         /// records" mode — `0` when that checkbox was off (the common
         /// case), regardless of whether anything would have been skippable.
         records_skipped: usize,
+        /// AUL entries whose message is the parser's placeholder note —
+        /// see [`LoadSummary::unresolved_messages`].
+        unresolved_messages: usize,
         /// Set when the analyst clicked "Abort" mid-load — `inserted`/
         /// `tags_applied`/`skipped` above are still exactly what actually
         /// happened, just less of it than a full run would have produced.
@@ -598,10 +610,34 @@ fn apply_language(settings: &config::Settings) {
 }
 
 impl PeachApp {
+    /// Program start: reads the user's settings file, switches the
+    /// process-wide UI language and migrates legacy session folders, then
+    /// builds the app. Those three touch state outside the app (the config
+    /// file, the global [`crate::i18n::LOADER`], the user's session folders),
+    /// so they live here and not in [`Self::with_settings`], which tests use.
     fn new(add_sources: Vec<PathBuf>, cleanup_dirs: Vec<PathBuf>, ephemeral_session: bool) -> Self {
         let settings = config::load();
         apply_language(&settings);
         let session_migration_warning = migrate_legacy_sessions_at_startup();
+        Self::with_settings(
+            settings,
+            session_migration_warning,
+            add_sources,
+            cleanup_dirs,
+            ephemeral_session,
+        )
+    }
+
+    /// Builds the app from given settings without reading the config file,
+    /// changing the UI language or touching legacy session folders — the
+    /// part of startup a test can set up and tear down on its own.
+    fn with_settings(
+        settings: config::Settings,
+        session_migration_warning: Option<String>,
+        add_sources: Vec<PathBuf>,
+        cleanup_dirs: Vec<PathBuf>,
+        ephemeral_session: bool,
+    ) -> Self {
         // `--ephemeral-session` (crush handing off a temp-extracted or
         // decrypted source): use a one-off directory under the configured
         // staging base (OS temp by default, see `Settings::staging_dir`)
@@ -1902,6 +1938,7 @@ impl eframe::App for PeachApp {
                                     elapsed,
                                     skipped: summary.skipped,
                                     records_skipped: summary.records_skipped,
+                                    unresolved_messages: summary.unresolved_messages,
                                     cancelled,
                                 };
                                 // Releases the multi-GB DuckDB Appender
@@ -2777,6 +2814,7 @@ impl eframe::App for PeachApp {
                         elapsed,
                         skipped,
                         records_skipped,
+                        unresolved_messages,
                         cancelled,
                     } => {
                         ui.label(crate::fl!(
@@ -2797,6 +2835,17 @@ impl eframe::App for PeachApp {
                                 crate::fl!("load-records-skipped", count = *records_skipped),
                             )
                             .on_hover_text(crate::fl!("load-records-skipped-help"));
+                        }
+                        if *unresolved_messages > 0 {
+                            ui.colored_label(
+                                egui::Color32::from_rgb(230, 160, 0),
+                                crate::fl!(
+                                    "load-unresolved-messages",
+                                    count = *unresolved_messages,
+                                    entries = *inserted
+                                ),
+                            )
+                            .on_hover_text(crate::fl!("load-unresolved-messages-help"));
                         }
                         if !skipped.is_empty() {
                             ui.colored_label(
@@ -3213,6 +3262,8 @@ fn run_sequential(
         per_file_inserted: std::collections::BTreeMap::new(),
         per_file_records_skipped: std::collections::BTreeMap::new(),
         records_skipped: 0,
+        per_file_unresolved_messages: std::collections::BTreeMap::new(),
+        unresolved_messages: 0,
         tags_by_rule: HashMap::new(),
         cancelled: false,
     };
@@ -3236,23 +3287,25 @@ fn run_sequential(
             bytes_total,
             progress_tx,
         ) {
-            Ok(Some((
-                tags_applied,
-                loaded_source,
-                inserted_this_file,
-                records_skipped_this_file,
-            ))) => {
-                summary.tags_applied += tags_applied;
-                summary.records_skipped += records_skipped_this_file;
+            Ok(Some(file)) => {
+                summary.tags_applied += file.tags_applied;
+                summary.records_skipped += file.records_skipped;
+                summary.unresolved_messages += file.unresolved_messages;
+                let path = file.loaded_source.path.clone();
                 summary
                     .per_file_inserted
-                    .insert(loaded_source.path.clone(), inserted_this_file);
-                if records_skipped_this_file > 0 {
+                    .insert(path.clone(), file.inserted);
+                if file.records_skipped > 0 {
                     summary
                         .per_file_records_skipped
-                        .insert(loaded_source.path.clone(), records_skipped_this_file);
+                        .insert(path.clone(), file.records_skipped);
                 }
-                summary.loaded_sources.push(loaded_source);
+                if file.unresolved_messages > 0 {
+                    summary
+                        .per_file_unresolved_messages
+                        .insert(path, file.unresolved_messages);
+                }
+                summary.loaded_sources.push(file.loaded_source);
             }
             Ok(None) => summary.skipped.push(SkippedFile {
                 path: file_path,
@@ -3298,10 +3351,8 @@ fn run_sequential(
 /// `Ok(None)` — not an error — when the file parsed cleanly but matched
 /// zero entries: still worth a note in the skip report ([`run_load`]), but
 /// not a parse failure, so it's kept distinct from `Err`. On `Ok(Some(...))`,
-/// the third element is this file's own insert count (not the running
-/// `total_inserted`) — [`LoadSummary::per_file_inserted`]'s source — and the
-/// fourth is how many records `ctx.skip_bad_records` let it skip instead of
-/// aborting — [`LoadSummary::per_file_records_skipped`]'s source.
+/// [`FileLoaded`] carries this file's own counts (not the running
+/// `total_inserted`) for [`LoadSummary`]'s per-file maps.
 ///
 /// A mid-file [`LoadCancelled`] (the "Abort" button, `ctx.cancel`) also
 /// surfaces here as `Ok(Some(...))`/`Ok(None)` rather than `Err` — whatever
@@ -3317,9 +3368,10 @@ fn load_one_file(
     bytes_done_before: u64,
     bytes_total: u64,
     progress_tx: &mpsc::Sender<LoadOutcome>,
-) -> anyhow::Result<Option<(usize, LoadedSource, usize, usize)>> {
+) -> anyhow::Result<Option<FileLoaded>> {
     let mut batch: Vec<LogEntry> = Vec::with_capacity(LOAD_BATCH_SIZE);
     let mut inserted_this_file = 0usize;
+    let mut unresolved_this_file = 0usize;
     let mut tags_applied = 0usize;
     // Interior mutability, not `&mut total_inserted` directly: the
     // progress-reporting closures below need to read the running insert
@@ -3356,6 +3408,9 @@ fn load_one_file(
                 captured_source_file_id.set(Some(entry.event_id.source_file_id));
             }
             inserted_this_file += 1;
+            if is_unresolved_entry(ctx.sourcetype, &entry) {
+                unresolved_this_file += 1;
+            }
             inserted_cell.set(inserted_cell.get() + 1);
             batch.push(entry);
             if batch.len() >= LOAD_BATCH_SIZE {
@@ -3405,12 +3460,37 @@ fn load_one_file(
         parser_config_path: ctx.parser_config_path.map(|p| p.display().to_string()),
         source_file_id: source_file_id.to_string(),
     };
-    Ok(Some((
+    Ok(Some(FileLoaded {
         tags_applied,
         loaded_source,
-        inserted_this_file,
+        inserted: inserted_this_file,
         records_skipped,
-    )))
+        unresolved_messages: unresolved_this_file,
+    }))
+}
+
+/// One file's result from [`load_one_file`].
+struct FileLoaded {
+    tags_applied: usize,
+    loaded_source: LoadedSource,
+    /// Entries inserted from this file.
+    inserted: usize,
+    /// Records `skip_bad_records` let this file skip instead of aborting.
+    records_skipped: usize,
+    /// See [`LoadSummary::per_file_unresolved_messages`].
+    unresolved_messages: usize,
+}
+
+/// Whether `entry` is an AUL entry whose message is the parser's
+/// placeholder note (see [`crate::parsers::aul::is_unresolved_message`]).
+/// Only AUL has such notes; for every other sourcetype a message that
+/// happens to read the same is the logged text.
+fn is_unresolved_entry(sourcetype: &str, entry: &LogEntry) -> bool {
+    sourcetype == "aul"
+        && entry
+            .message
+            .as_deref()
+            .is_some_and(crate::parsers::aul::is_unresolved_message)
 }
 
 /// One worker's report back to [`run_parallel`]'s writer loop.
@@ -3486,6 +3566,8 @@ fn run_parallel(
         per_file_inserted: std::collections::BTreeMap::new(),
         per_file_records_skipped: std::collections::BTreeMap::new(),
         records_skipped: 0,
+        per_file_unresolved_messages: std::collections::BTreeMap::new(),
+        unresolved_messages: 0,
         tags_by_rule: HashMap::new(),
         cancelled: false,
     };
@@ -3499,6 +3581,7 @@ fn run_parallel(
     // doc comment) and looked up by path once `FileDone` reports which path
     // that id belongs to.
     let mut inserted_by_source_id: HashMap<SourceFileId, usize> = HashMap::new();
+    let mut unresolved_by_source_id: HashMap<SourceFileId, usize> = HashMap::new();
 
     // Bounded, not `mpsc::channel`'s unbounded default: with `thread_count`
     // workers producing `LOAD_BATCH_SIZE`-entry batches purely CPU-bound
@@ -3531,6 +3614,11 @@ fn run_parallel(
                         *inserted_by_source_id
                             .entry(entry.event_id.source_file_id)
                             .or_insert(0) += 1;
+                        if is_unresolved_entry(ctx.sourcetype, entry) {
+                            *unresolved_by_source_id
+                                .entry(entry.event_id.source_file_id)
+                                .or_insert(0) += 1;
+                        }
                     }
                     let mut entries = entries;
                     match flush_batch(conn, &mut entries, ctx.rules, ctx.sourcetype) {
@@ -3565,6 +3653,13 @@ fn run_parallel(
                                 summary
                                     .per_file_records_skipped
                                     .insert(file_path.display().to_string(), records_skipped);
+                            }
+                            let unresolved = unresolved_by_source_id.get(&id).copied().unwrap_or(0);
+                            summary.unresolved_messages += unresolved;
+                            if unresolved > 0 {
+                                summary
+                                    .per_file_unresolved_messages
+                                    .insert(file_path.display().to_string(), unresolved);
                             }
                             summary.loaded_sources.push(LoadedSource {
                                 path: file_path.display().to_string(),
@@ -3807,6 +3902,11 @@ fn record_load_activity_entry(
                     inserted: *inserted,
                     records_skipped: summary
                         .per_file_records_skipped
+                        .get(path)
+                        .copied()
+                        .unwrap_or(0),
+                    unresolved_messages: summary
+                        .per_file_unresolved_messages
                         .get(path)
                         .copied()
                         .unwrap_or(0),
@@ -4253,7 +4353,8 @@ mod tests {
 
     #[test]
     fn read_preview_lines_is_empty_for_a_missing_file() {
-        let missing = temp_test_dir("preview-missing").join("does-not-exist.log");
+        let dir = temp_test_dir("preview-missing");
+        let missing = dir.join("does-not-exist.log");
 
         assert!(read_preview_lines(&missing, 20).is_empty());
     }
@@ -4494,17 +4595,35 @@ mod tests {
     /// (`PeachApp::new`) through cleanup on shutdown (`on_exit`). Was never
     /// verified this way before the first release that `crush` is meant to
     /// depend on instead of the nightly build.
+    /// Setup for tests that need a whole `PeachApp`: default settings and an
+    /// ephemeral session under the OS temp dir, so the test never reads the
+    /// user's config file, never switches the process-wide UI language
+    /// (other tests running in parallel read it through `fl!`) and never
+    /// touches the user's session folders. Teardown is `on_exit`, which
+    /// removes the ephemeral session.
+    fn test_app(add_sources: Vec<PathBuf>, cleanup_dirs: Vec<PathBuf>) -> PeachApp {
+        PeachApp::with_settings(
+            config::Settings::default(),
+            None,
+            add_sources,
+            cleanup_dirs,
+            true,
+        )
+    }
+
     #[test]
     fn ephemeral_crush_handoff_prefills_source_and_cleans_up_everything_on_exit() {
         let unique = uuid::Uuid::new_v4();
-        let source_path =
-            std::env::temp_dir().join(format!("peach-test-crush-source-{unique}.log"));
+        // The source itself stays the test's to remove (crush only hands
+        // over the cleanup dir), so it lives in a guarded directory.
+        let source_dir = temp_test_dir("crush-source");
+        let source_path = source_dir.join("source.log");
         std::fs::write(&source_path, b"2026-08-14 hello\n").unwrap();
         let cleanup_dir = std::env::temp_dir().join(format!("peach-test-crush-cleanup-{unique}"));
         std::fs::create_dir_all(&cleanup_dir).unwrap();
         std::fs::write(cleanup_dir.join("source.log"), b"evidence").unwrap();
 
-        let mut app = PeachApp::new(vec![source_path.clone()], vec![cleanup_dir.clone()], true);
+        let mut app = test_app(vec![source_path.clone()], vec![cleanup_dir.clone()]);
 
         // Pre-fill, same as a manual "Load" would need it.
         assert_eq!(app.source_path, Some(source_path));
@@ -4542,7 +4661,7 @@ mod tests {
     /// it left behind visible against an empty timeline.
     #[test]
     fn new_session_starts_a_fresh_session_and_resets_ui_state() {
-        let mut app = PeachApp::new(Vec::new(), Vec::new(), true);
+        let mut app = test_app(Vec::new(), Vec::new());
         let old_session_id = app.session_paths.id.clone();
         let old_sqlite_path = app.session_paths.sqlite_path.clone();
 
@@ -4573,6 +4692,9 @@ mod tests {
         assert!(app.available_levels.is_empty());
         assert!(app.level_counts.is_empty());
         assert_eq!(app.timeline.query(), &Query::default());
+
+        // Teardown: the ephemeral session directory goes with the app.
+        eframe::App::on_exit(&mut app);
     }
 
     #[test]
@@ -4600,14 +4722,8 @@ mod tests {
         );
     }
 
-    fn temp_test_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "peach-app-test-{}-{}-{name}",
-            std::process::id(),
-            uuid::Uuid::new_v4()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn temp_test_dir(name: &str) -> crate::test_support::TempDir {
+        crate::test_support::TempDir::new("app", name)
     }
 
     #[test]
@@ -4617,7 +4733,7 @@ mod tests {
 
         let files = collect_source_files(SourceKind::Aul, &dir);
 
-        assert_eq!(files, vec![dir.clone()]);
+        assert_eq!(files, vec![dir.to_path_buf()]);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -4629,7 +4745,7 @@ mod tests {
 
         let files = collect_source_files(SourceKind::IntrusionLog, &dir);
 
-        assert_eq!(files, vec![dir.clone()]);
+        assert_eq!(files, vec![dir.to_path_buf()]);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -4895,7 +5011,8 @@ mod tests {
     /// relevant, not just the resulting numbers.
     #[test]
     fn record_load_activity_entry_persists_skip_bad_records_details() {
-        let sqlite_path = temp_test_dir("record-load-activity-skip").join("session.sqlite");
+        let dir = temp_test_dir("record-load-activity-skip");
+        let sqlite_path = dir.join("session.sqlite");
         let summary = LoadSummary {
             inserted: 5,
             tags_applied: 0,
@@ -4904,6 +5021,11 @@ mod tests {
             per_file_inserted: std::collections::BTreeMap::from([("a.log".to_string(), 5)]),
             per_file_records_skipped: std::collections::BTreeMap::from([("a.log".to_string(), 2)]),
             records_skipped: 2,
+            per_file_unresolved_messages: std::collections::BTreeMap::from([(
+                "a.log".to_string(),
+                4,
+            )]),
+            unresolved_messages: 4,
             tags_by_rule: HashMap::new(),
             cancelled: false,
         };
@@ -4927,6 +5049,7 @@ mod tests {
         assert!(entries[0].skip_bad_records_enabled);
         assert_eq!(entries[0].per_file.len(), 1);
         assert_eq!(entries[0].per_file[0].records_skipped, 2);
+        assert_eq!(entries[0].per_file[0].unresolved_messages, 4);
 
         // Windows keeps the sqlite file locked open while `conn` is alive —
         // drop it before cleanup, same as `session_schema.rs`'s own tests.

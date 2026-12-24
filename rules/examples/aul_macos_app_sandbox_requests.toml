@@ -1,0 +1,33 @@
+# AUL (macOS): secinitd entries ending 'AppSandbox request successful', of
+# the form '<name>[<pid>]: AppSandbox request successful'. DLEAPP: opening
+# Calculator wrote one such entry within a second (one launch tested, macOS
+# 27.0.1); only a process for which secinitd records a successful request
+# appears, so an application absent here is not shown not to have run; names
+# include extensions, widgets, agents, helpers and services, not only
+# applications; a name and PID can repeat hours or days apart. 563/893/415
+# rows on DLEAPP's three images.
+#
+# aul_app_launch.toml also matches 'AppSandbox request successful' (from the
+# search term cheatsheet, any process), so these lines carry both tags.
+#
+# Source: DLEAPP scripts/artifacts/macosUnifiedLogs.py, last changed in db95328
+# (2026-11-25), reviewed at ecc2e77: https://github.com/abrignoni/DLEAPP
+# DLEAPP's test images: dleapp_macos_bigsur (macOS 11.2.1),
+# evidencelocker_macos14 (macOS 14.6.1) and the unified log store of a macOS
+# 15.4 MacBook Pro logical extraction (mvs2026_macbookpro_macos15). Not
+# checked against macOS data here.
+# `message_like` is the source's SQL LIKE pattern as written: `%` is any run
+# of characters, ASCII case is ignored as in SQLite's LIKE, `_` is literal.
+
+[rule]
+name = "aul_macos_app_sandbox_requests"
+description = "secinitd 'AppSandbox request successful' lines naming a process and PID (macOS)"
+version = "1"
+
+[rule.match]
+sourcetype = "aul"
+process_name = "secinitd"
+message_like = "%AppSandbox request successful"
+
+[rule.tag]
+value = "app_sandbox_requests"

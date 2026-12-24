@@ -1,0 +1,47 @@
+# AUL pattern-of-life: the kernel's APFS volume unlock lines ('apfs is being
+# UN-locked', 'is now UN-locked') and its 'Sending notification for volume'
+# line, written by /kernel. Moved out of aul_unlock_sessions.toml (version 4,
+# same tag), where they were matched in any process; the citations for the
+# strings themselves stay there (Thesis Friday #12, #28, the search term
+# cheatsheet, iLEAPP).
+#
+# DLEAPP's "Unified Logs - Screen Unlock" artifact scopes all three to
+# process /kernel because the `log` command, when used to search, writes
+# entries that carry 'is now UN-locked' or 'Sending notification for volume'
+# in their arguments. On a 6.4M-record iOS 18.0.1 load every one of the 59
+# entries with these strings came from /kernel (29 notifications, 15 + 15
+# UN-locked lines), so the scope loses nothing there.
+#
+# DLEAPP's caveats (observed on a private macOS 27.0.1 system, 2026-10-20):
+# the two UN-locked lines and an 'unlocked' volume notification came in the
+# same millisecond for unlocks that started from 'locked', and none came for
+# two short cycles that never reached 'locked'. The lines are not a record of
+# every screen unlock, and their absence is not evidence that none happened.
+# The volume notification carries the state as written (unlocked or locked),
+# so it also tags locks.
+#
+# Source: DLEAPP scripts/artifacts/macosUnifiedLogs.py, last changed in db95328
+# (2026-11-25), reviewed at ecc2e77: https://github.com/abrignoni/DLEAPP
+# DLEAPP's test images: dleapp_macos_bigsur (macOS 11.2.1),
+# evidencelocker_macos14 (macOS 14.6.1) and the unified log store of a macOS
+# 15.4 MacBook Pro logical extraction (mvs2026_macbookpro_macos15). Not
+# checked against macOS data here.
+# `message_like` is the source's SQL LIKE pattern as written: `%` is any run
+# of characters, ASCII case is ignored as in SQLite's LIKE, `_` is literal.
+
+[rule]
+name = "aul_unlock_kernel_volume"
+description = "Kernel APFS volume unlock and volume lock/unlock notification lines"
+version = "1"
+
+[rule.match]
+sourcetype = "aul"
+process = "/kernel"
+message_like = [
+    "%Sending notification for volume%",
+    "%apfs is being UN-locked%",
+    "%is now UN-locked%",
+]
+
+[rule.tag]
+value = "unlock_sessions"

@@ -1,7 +1,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, anyhow, bail};
+use anyhow::{Context, bail};
 use chrono::{DateTime, Utc};
 use macos_unifiedlogs::filesystem::LogarchiveProvider;
 use macos_unifiedlogs::parser::{build_log, collect_timesync, parse_log};
@@ -265,8 +265,17 @@ const DIAGNOSTICS_MIN_MATCHES: usize = 2;
 /// 2. `path` looks like a raw `diagnostics` folder on its own (has the
 ///    subfolders but not the string-resolution data) → look for a sibling
 ///    `uuidtext` folder next to it.
-/// 3. `path` has `diagnostics` and `uuidtext` as children (the parent of
-///    both was selected) → use those two directly.
+/// 3. `path` has a `diagnostics` child (the parent of `diagnostics` and,
+///    usually, `uuidtext` was selected) → use those directly.
+///
+/// In cases 2 and 3 a missing `uuidtext` folder does not refuse the source:
+/// the tracev3 data still gives every entry's time, PID, subsystem,
+/// category and decoded argument values, only the message text and process
+/// path need uuidtext. The entries then carry the crate's placeholder note
+/// as their message, and the loader counts and reports those per file
+/// ([`is_unresolved_message`]) — the same report that also catches a
+/// uuidtext folder that is present but empty or incomplete, which no
+/// folder check can.
 ///
 /// Anything else falls back to treating `path` as a flat bundle — the
 /// original, only behavior before raw-extraction support existed, so
@@ -279,28 +288,17 @@ fn select_provider(path: &Path) -> anyhow::Result<AulProvider> {
     if is_diagnostics_dir(path) {
         let uuidtext_root = path
             .parent()
-            .and_then(|parent| find_child_case_insensitive(parent, "uuidtext"))
-            .ok_or_else(|| {
-                anyhow!(
-                    "{} looks like a raw AUL 'diagnostics' folder, but no sibling \
-                     'uuidtext' folder was found next to it — AUL string resolution \
-                     needs both. Place the extraction's uuidtext folder next to this one.",
-                    path.display()
-                )
-            })?;
+            .and_then(|parent| find_child_case_insensitive(parent, "uuidtext"));
         return Ok(AulProvider::RawExtraction(RawExtractionProvider::new(
             path.to_path_buf(),
             uuidtext_root,
         )));
     }
 
-    if let (Some(diagnostics_root), Some(uuidtext_root)) = (
-        find_child_case_insensitive(path, "diagnostics"),
-        find_child_case_insensitive(path, "uuidtext"),
-    ) {
+    if let Some(diagnostics_root) = find_child_case_insensitive(path, "diagnostics") {
         return Ok(AulProvider::RawExtraction(RawExtractionProvider::new(
             diagnostics_root,
-            uuidtext_root,
+            find_child_case_insensitive(path, "uuidtext"),
         )));
     }
 
@@ -391,10 +389,85 @@ fn to_parsed_record(entry: LogData) -> anyhow::Result<ParsedRecord> {
     })
 }
 
+/// The notes `macos-unifiedlogs` 0.7.0 writes in place of a message whose
+/// format string it could not read (`src/chunks/firehose/message.rs`, the
+/// `format_string` assignments): a missing or incomplete uuidtext/dsc, or a
+/// bad offset. Matched as the whole line, not by prefix, so a resolved
+/// message that merely starts the same way ("Error: Invalid input") is not
+/// counted. Upgrading the crate means re-checking this list.
+static UNRESOLVED_MESSAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(concat!(
+        r"^(?:Unknown shared string message",
+        r"|Error: Invalid UUID index",
+        r"|Error: Invalid shared string offset",
+        r"|Error: Invalid offset \d+ for (?:absolute |alternative )?UUID [0-9A-Fa-f]*",
+        r"|Failed to get string message from (?:absolute |alternative )?UUIDText file: [0-9A-Fa-f]*)$",
+    ))
+    .expect("static regex")
+});
+
+/// Whether an AUL message is the parser's placeholder note rather than the
+/// logged text. The crate puts a backtrace (`"Backtrace:\n<lines>\n<msg>"`)
+/// and a signpost's ID and name (`"Signpost ID: X - Signpost Name: Y\n
+/// <msg>"`) in front of the message, so for those the last line is checked.
+/// The loader counts these per file, which reports a missing, empty or
+/// incomplete uuidtext folder by its effect on the data instead of guessing
+/// from the folder layout.
+pub fn is_unresolved_message(message: &str) -> bool {
+    let candidate = if message.starts_with("Backtrace:\n") || message.starts_with("Signpost ID: ") {
+        let last = message.rsplit('\n').next().unwrap_or(message);
+        last.strip_prefix(' ').unwrap_or(last)
+    } else {
+        message
+    };
+    UNRESOLVED_MESSAGE.is_match(candidate)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use macos_unifiedlogs::unified_log::{EventType, LogType};
+
+    /// The exact notes from macos-unifiedlogs 0.7.0, alone and behind the
+    /// backtrace / signpost prefixes the crate adds.
+    #[test]
+    fn unresolved_message_recognizes_the_parsers_own_notes() {
+        for note in [
+            "Failed to get string message from UUIDText file: CFF4FD88549D3C1D8106B0D1CB5660A0",
+            "Failed to get string message from absolute UUIDText file: ",
+            "Failed to get string message from alternative UUIDText file: 0AB77111A2723F2697571948ECE9BDB5",
+            "Unknown shared string message",
+            "Error: Invalid UUID index",
+            "Error: Invalid shared string offset",
+            "Error: Invalid offset 55 for UUID 6F2A273A77993A719F649607CADC090B",
+            "Error: Invalid offset 111 for absolute UUID 0AB77111A2723F2697571948ECE9BDB5",
+        ] {
+            assert!(is_unresolved_message(note), "{note}");
+            assert!(
+                is_unresolved_message(&format!("Signpost ID: 1A - Signpost Name: 2B\n {note}")),
+                "{note}"
+            );
+            assert!(
+                is_unresolved_message(&format!("Backtrace:\n0x1 libfoo\n0x2 libbar\n{note}")),
+                "{note}"
+            );
+        }
+    }
+
+    #[test]
+    fn unresolved_message_leaves_resolved_text_alone() {
+        for text in [
+            "Error: Invalid input",
+            "Error: Invalid offset in request",
+            "Failed to get string message from server",
+            "Unknown shared string message received from peer",
+            "Scene lifecycle state did change",
+            "",
+            "Backtrace:\n0x1 libfoo\nScene did update",
+        ] {
+            assert!(!is_unresolved_message(text), "{text}");
+        }
+    }
 
     fn sample_log_data(time: f64, message: &str, log_type: LogType) -> LogData {
         LogData {
@@ -599,17 +672,8 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    fn temp_test_dir(name: &str) -> PathBuf {
-        let path = std::env::temp_dir().join(format!(
-            "peach-aul-layout-test-{}-{}-{name}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&path).unwrap();
-        path
+    fn temp_test_dir(name: &str) -> crate::test_support::TempDir {
+        crate::test_support::TempDir::new("aul-layout", name)
     }
 
     #[test]
@@ -639,18 +703,22 @@ mod tests {
     }
 
     #[test]
-    fn select_provider_errors_clearly_when_diagnostics_has_no_sibling_uuidtext() {
+    fn select_provider_reads_a_diagnostics_folder_without_sibling_uuidtext() {
         let parent = temp_test_dir("no-sibling-parent");
         let diagnostics = parent.join("diagnostics");
         std::fs::create_dir_all(diagnostics.join("Persist")).unwrap();
         std::fs::create_dir_all(diagnostics.join("Special")).unwrap();
 
-        let result = select_provider(&diagnostics);
-
-        let Err(err) = result else {
-            panic!("expected an error when uuidtext is missing");
-        };
-        assert!(err.to_string().contains("uuidtext"));
+        // Read anyway; the placeholders are counted and reported by the loader.
+        assert!(matches!(
+            select_provider(&diagnostics).unwrap(),
+            AulProvider::RawExtraction(_)
+        ));
+        // Same when the parent holding only `diagnostics` is selected.
+        assert!(matches!(
+            select_provider(&parent).unwrap(),
+            AulProvider::RawExtraction(_)
+        ));
     }
 
     #[test]

@@ -1,0 +1,33 @@
+# AUL (macOS): system sleep and wake. The kernel's 'PMRD:
+# kIOMessageSystemWillSleep' / 'kIOMessageSystemWillPowerOn' notices to
+# loginwindow (the kernel writes one per notified client; only the
+# loginwindow one is kept) and kernel entries containing 'Wake reason: '
+# (aul_macos_sleep_wake_kernel), and powerd 'Wake reason:' entries
+# (aul_macos_wake_reason_powerd). Wake reasons are reported as stored
+# (EC.LidOpen (User), EC.RTC (Alarm), EC.USBC (Maintenance), ...). DLEAPP: the
+# macOS 15.4 store held 224 kernel wake reasons and only 2 sleep and 2
+# power-on notices, so a wake reason does not always have a notice beside it.
+# 43/61/228 rows on DLEAPP's three images. iOS's SpringBoard 'wake source:'
+# is tagged by aul_wake_source.toml.
+#
+# Source: DLEAPP scripts/artifacts/macosUnifiedLogs.py, last changed in db95328
+# (2026-11-25), reviewed at ecc2e77: https://github.com/abrignoni/DLEAPP
+# DLEAPP's test images: dleapp_macos_bigsur (macOS 11.2.1),
+# evidencelocker_macos14 (macOS 14.6.1) and the unified log store of a macOS
+# 15.4 MacBook Pro logical extraction (mvs2026_macbookpro_macos15). Not
+# checked against macOS data here.
+# `message_like` is the source's SQL LIKE pattern as written: `%` is any run
+# of characters, ASCII case is ignored as in SQLite's LIKE, `_` is literal.
+
+[rule]
+name = "aul_macos_wake_reason_powerd"
+description = "powerd wake reason lines (macOS)"
+version = "1"
+
+[rule.match]
+sourcetype = "aul"
+process_name = "powerd"
+message_like = "Wake reason:%"
+
+[rule.tag]
+value = "sleep_wake"

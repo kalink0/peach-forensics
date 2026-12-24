@@ -1,0 +1,44 @@
+# AUL pattern-of-life: a process (other than searchd) logging a CoreSpotlight
+# request to delete interactions by group identifier, '(<bundle>)
+# deleteInteractionsWithGroupIdentifiers, protectionClass:(null), identifiers
+# number:<n>', in subsystem com.apple.corespotlight. iLEAPP's
+# "logarchive app interaction deletes" artifact (commit 8ba3b5d5,
+# 2026-11-21) reports one row per such line.
+#
+# iLEAPP's caveats: the cause was tested for WhatsApp only (WhatsApp 26.46.72
+# on iOS 27.2.1): a row was written when a one-to-one chat was deleted (2 of
+# 2) and when a group with no other members was left (2 of 2), and none when a
+# single message was deleted, a chat was cleared, or a group already left was
+# deleted. A row does not separate deleting a chat from leaving a group, the
+# absence of a row does not show that nothing was deleted, and for other apps
+# a row shows only that the process logged the request. The line gives only
+# a number of identifiers, so it does not name the conversation.
+#
+# Not tagged here: the coreduetd line 'Deleted <n> interactions with reason
+# deleteInteractionsWithBundleId:<bundle>' (subsystem
+# com.apple.coreduet.interaction). iLEAPP pairs it with a request by time
+# (within one second) and bundle, because the two lines share no identifier;
+# a rule tags single entries and cannot pair, and iLEAPP does not report the
+# count lines that follow no request. Read it next to a tagged request. The
+# same holds for searchd's line naming the bundle when the request shows
+# '<private>' or '(null)'. On a 6.4M-record iOS 18.0.1 load this rule
+# matched no entry; iLEAPP gave 0-3 rows on six images, iOS 14.3-26.5.2.
+#
+# Source: iLEAPP scripts/artifacts/logarchive.py at 60c65f71 (2026-12-20), https://github.com/abrignoni/iLEAPP
+# (artifact logarchive_app_interaction_deletes).
+# `message_like` is the source's SQL LIKE pattern as written: `%` is any run
+# of characters, ASCII case is ignored as in SQLite's LIKE, `_` is literal.
+
+[rule]
+name = "aul_app_interaction_deletes"
+description = "An app process asking CoreSpotlight to delete donated interactions by group identifier"
+version = "1"
+
+[rule.match]
+sourcetype = "aul"
+subsystem = "com.apple.corespotlight"
+process_name_not = "searchd"
+message_like = "(%) deleteInteractionsWithGroupIdentifiers, protectionClass:(null), identifiers number:%"
+
+[rule.tag]
+value = "app_interaction_deletes"

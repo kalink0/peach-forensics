@@ -1,0 +1,35 @@
+# AUL pattern-of-life: CarPlay accessory disconnects. iLEAPP's "logarchive
+# CarPlay session" artifact added, in commit dcc59f9b (2026-12-02), three
+# ExternalAccessory disconnect messages from the CarPlay process that carry a
+# decimal connection ID. iLEAPP: on iOS 18.3.2 three such messages held the
+# same connectionID in the second recorded by CARAnalyticsPreviousSessionEnd;
+# the ID identifies the accessory connection. The process is matched by name,
+# which covers iLEAPP's `process_image_path = 'CarPlay'` and `GLOB '*/CarPlay'`
+# (iLEAPP's GLOB is case-sensitive, `process_name` is not).
+#
+# The handshake markers stay in aul_carplay_connection.toml (same tag).
+# iLEAPP's 'CarPlay Connection Event' is not adopted: iLEAPP itself calls it a
+# legacy filter whose meaning is unconfirmed. On a 6.4M-record iOS 18.0.1
+# load with no CarPlay session this rule matched no entry.
+#
+# Source: iLEAPP scripts/artifacts/logarchive.py at 60c65f71 (2026-12-20), https://github.com/abrignoni/iLEAPP
+# (artifact logarchive_carplay_session).
+# `message_like` is the source's SQL LIKE pattern as written: `%` is any run
+# of characters, ASCII case is ignored as in SQLite's LIKE, `_` is literal.
+
+[rule]
+name = "aul_carplay_accessory_disconnect"
+description = "CarPlay ExternalAccessory disconnect messages carrying the accessory connection ID"
+version = "1"
+
+[rule.match]
+sourcetype = "aul"
+process_name = "CarPlay"
+message_like = [
+    "[#ExternalAccessory] removing accessory % with connectionID %",
+    "[#ExternalAccessory] -[EAAccessoryManager _externalAccessoryDisconnected:]: connectionID %",
+    "[#ExternalAccessory] On: % Accessory Disconnected.% connectionID %",
+]
+
+[rule.tag]
+value = "carplay_connection"

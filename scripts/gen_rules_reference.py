@@ -36,11 +36,24 @@ def format_match(match: dict) -> str:
             values = value if isinstance(value, list) else [value]
             items = "<br>".join(f"&bull; `{v}`" for v in values)
             parts.append(f"message starts with any of:<br>{items}")
+        elif key == "message_like":
+            values = value if isinstance(value, list) else [value]
+            # A line break inside a pattern would end the table row.
+            shown = [v.replace("\n", "\\n") for v in values]
+            items = "<br>".join(f"&bull; `{v}`" for v in shown)
+            parts.append(f"message is like any of (`%` = any text, case-insensitive):<br>{items}")
+        elif key in ("process_name", "process_name_not"):
+            values = value if isinstance(value, list) else [value]
+            names = ", ".join(f"`{v}`" for v in values)
+            verb = "is one of" if key == "process_name" else "is none of"
+            parts.append(f"process name {verb} {names}")
         elif key in ("subsystem_prefix", "category_prefix"):
             field = key.removesuffix("_prefix")
             values = value if isinstance(value, list) else [value]
             items = "<br>".join(f"&bull; `{v}`" for v in values)
             parts.append(f"{field} starts with any of:<br>{items}")
+        elif value == "":
+            parts.append(f"`{key}` is empty")
         elif isinstance(value, bool):
             parts.append(f"`{key}` = `{str(value).lower()}`")
         else:
@@ -109,7 +122,10 @@ def main():
         "from Tim Korver's [Thesis Friday](https://thesisfriday.com/) "
         "series and his [search term and process cheatsheet]"
         "(https://thesisfriday.com/unified-log-search-terms-cheatsheet/) "
-        "instead — see each rule file's header comment for the "
+        "instead. AirDrop, share sheet and media playback follow iLEAPP's "
+        "selections by Apple's log format strings, and the `aul_macos_*` "
+        "rules follow [DLEAPP](https://github.com/abrignoni/DLEAPP)'s macOS "
+        "Unified Log artifacts — see each rule file's header comment for the "
         "specific citation either way. Every rule matches "
         "`sourcetype = \"aul\"`."
     )

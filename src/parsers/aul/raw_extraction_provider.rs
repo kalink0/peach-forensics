@@ -38,17 +38,38 @@ use walkdir::WalkDir;
 /// `FileProvider` dropped the `cached_*`/`update_*` methods that hook used to
 /// exist for, in favor of the crate's own pluggable `StringCache`. See
 /// `super::bounded_cache` for where that caching now lives.
+///
+/// `uuidtext_root` is `None` for an extraction that holds tracev3 data but
+/// no uuidtext folder at all. Every format string lookup then fails, so the
+/// crate puts its placeholder note in each message — the load still yields
+/// every entry's time, PID, subsystem, category and decoded argument values
+/// (`fields.message_entries`), and the loader counts and reports the
+/// placeholders (see [`super::is_unresolved_message`]) instead of this
+/// provider refusing the source.
 pub struct RawExtractionProvider {
     diagnostics_root: PathBuf,
-    uuidtext_root: PathBuf,
+    uuidtext_root: Option<PathBuf>,
 }
 
 impl RawExtractionProvider {
-    pub fn new(diagnostics_root: PathBuf, uuidtext_root: PathBuf) -> Self {
+    pub fn new(diagnostics_root: PathBuf, uuidtext_root: Option<PathBuf>) -> Self {
         Self {
             diagnostics_root,
             uuidtext_root,
         }
+    }
+
+    fn uuidtext_path(&self, parts: &[&str]) -> Result<PathBuf, Error> {
+        let mut path = self.uuidtext_root.clone().ok_or_else(|| {
+            Error::new(
+                ErrorKind::NotFound,
+                "this extraction has no uuidtext folder",
+            )
+        })?;
+        for part in parts {
+            path.push(part);
+        }
+        Ok(path)
     }
 }
 
@@ -106,14 +127,14 @@ impl FileProvider for RawExtractionProvider {
     }
 
     fn uuidtext_files(&self) -> impl Iterator<Item = impl SourceFile> {
-        walk_matching(&self.uuidtext_root, LogFileType::UUIDText)
+        self.uuidtext_root
+            .iter()
+            .flat_map(|root| walk_matching(root, LogFileType::UUIDText))
     }
 
     fn read_uuidtext(&self, uuid: &str) -> Result<UUIDText, Error> {
         let uuid = normalize_uuid(uuid)?;
-        let mut path = self.uuidtext_root.clone();
-        path.push(&uuid[0..2]);
-        path.push(&uuid[2..]);
+        let path = self.uuidtext_path(&[&uuid[0..2], &uuid[2..]])?;
 
         let mut buf = Vec::new();
         LocalSourceFile::open(&path)?.reader.read_to_end(&mut buf)?;
@@ -129,14 +150,14 @@ impl FileProvider for RawExtractionProvider {
     }
 
     fn dsc_files(&self) -> impl Iterator<Item = impl SourceFile> {
-        walk_matching(&self.uuidtext_root, LogFileType::Dsc)
+        self.uuidtext_root
+            .iter()
+            .flat_map(|root| walk_matching(root, LogFileType::Dsc))
     }
 
     fn read_dsc_uuid(&self, uuid: &str) -> Result<SharedCacheStrings, Error> {
         let uuid = normalize_uuid(uuid)?;
-        let mut path = self.uuidtext_root.clone();
-        path.push("dsc");
-        path.push(&uuid);
+        let path = self.uuidtext_path(&["dsc", &uuid])?;
 
         let mut buf = Vec::new();
         LocalSourceFile::open(&path)?.reader.read_to_end(&mut buf)?;
@@ -160,17 +181,8 @@ impl FileProvider for RawExtractionProvider {
 mod tests {
     use super::*;
 
-    fn temp_dir(name: &str) -> PathBuf {
-        let path = std::env::temp_dir().join(format!(
-            "peach-raw-extraction-test-{}-{}-{name}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&path).unwrap();
-        path
+    fn temp_dir(name: &str) -> crate::test_support::TempDir {
+        crate::test_support::TempDir::new("raw-extraction", name)
     }
 
     #[test]
@@ -185,7 +197,10 @@ mod tests {
         )
         .unwrap();
 
-        let provider = RawExtractionProvider::new(diagnostics_root, uuidtext_root);
+        let provider = RawExtractionProvider::new(
+            diagnostics_root.to_path_buf(),
+            Some(uuidtext_root.to_path_buf()),
+        );
         let result = provider.read_uuidtext(uuid);
 
         // The file was found (proving the path was constructed correctly)
@@ -196,11 +211,45 @@ mod tests {
 
     #[test]
     fn read_uuidtext_reports_not_found_when_the_file_is_missing() {
-        let provider = RawExtractionProvider::new(temp_dir("diag2"), temp_dir("uuid2"));
+        let (diagnostics_root, uuidtext_root) = (temp_dir("diag2"), temp_dir("uuid2"));
+        let provider = RawExtractionProvider::new(
+            diagnostics_root.to_path_buf(),
+            Some(uuidtext_root.to_path_buf()),
+        );
 
         let result = provider.read_uuidtext("A3C2D349FD2B370A849F7A36DB0A725D");
 
         assert_eq!(result.unwrap_err().kind(), ErrorKind::NotFound);
+    }
+
+    /// Without a uuidtext folder every lookup is a plain "not found" (the
+    /// crate then writes its placeholder note), and no string files are
+    /// listed — the tracev3 data is still read.
+    #[test]
+    fn without_a_uuidtext_folder_lookups_are_not_found_and_tracev3_is_still_listed() {
+        let diagnostics_root = temp_dir("diag-no-uuid");
+        std::fs::create_dir_all(diagnostics_root.join("Persist")).unwrap();
+        std::fs::write(
+            diagnostics_root
+                .join("Persist")
+                .join("0000000000000001.tracev3"),
+            b"x",
+        )
+        .unwrap();
+        let provider = RawExtractionProvider::new(diagnostics_root.to_path_buf(), None);
+
+        let uuid = "A3C2D349FD2B370A849F7A36DB0A725D";
+        assert_eq!(
+            provider.read_uuidtext(uuid).unwrap_err().kind(),
+            ErrorKind::NotFound
+        );
+        assert_eq!(
+            provider.read_dsc_uuid(uuid).unwrap_err().kind(),
+            ErrorKind::NotFound
+        );
+        assert_eq!(provider.uuidtext_files().count(), 0);
+        assert_eq!(provider.dsc_files().count(), 0);
+        assert_eq!(provider.tracev3_files().count(), 1);
     }
 
     #[test]
@@ -210,7 +259,11 @@ mod tests {
         std::fs::create_dir_all(uuidtext_root.join("dsc")).unwrap();
         std::fs::write(uuidtext_root.join("dsc").join(uuid), b"not a real dsc file").unwrap();
 
-        let provider = RawExtractionProvider::new(temp_dir("diag3"), uuidtext_root);
+        let diagnostics_root = temp_dir("diag3");
+        let provider = RawExtractionProvider::new(
+            diagnostics_root.to_path_buf(),
+            Some(uuidtext_root.to_path_buf()),
+        );
         let result = provider.read_dsc_uuid(uuid);
 
         assert_eq!(result.unwrap_err().kind(), ErrorKind::InvalidData);
