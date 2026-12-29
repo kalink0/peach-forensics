@@ -1,14 +1,14 @@
-# Android Intrusion Logging (Advanced Protection Mode, Android 16+) —
-# security_event, Android SecurityLog tag 210010 ("OS Shutdown"). Tag ID
-# and description from AOSP's SecurityLogTags.logtags/SecurityLog.java
-# (Apache-2.0); tag_key cross-confirmed against MVT's
-# SECURITY_EVENT_TAGS and ALEAPP's intrusionDetectionStore.py, both of
-# which parse real device exports of this format:
+# Android Intrusion Logging (Advanced Protection Mode, Android 16+):
+# security_event, SecurityLog tag 210010, `TAG_OS_SHUTDOWN` /
+# `security_os_shutdown`.
+# Tag ID, names and meaning: AOSP, SecurityLogTags.logtags and the Javadoc
+# of SecurityLog.java (Apache-2.0); description in our own words.
+# JSON key `os_shutdown`: AOSP's event name without its `security_` prefix.
 # https://developer.android.com/reference/android/app/admin/SecurityLog
 
 [rule]
 name = "intrusion_log_os_shutdown"
-description = "The Android OS shut down (SecurityLog tag 210010)"
+description = "Android was shut down (SecurityLog tag 210010)"
 version = "1"
 
 [rule.match]

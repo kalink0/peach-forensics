@@ -61,6 +61,20 @@ Rules are edited here, in `peach-forensics` — not in
 versioned snapshots of this directory as downloadable bundles and has no rule content
 of its own.
 
+## Third-party licenses
+
+Every download contains `LICENSE` and `THIRD-PARTY-LICENSES`. After changing
+dependencies, `about.toml` or anything under `licenses/`, regenerate the latter:
+
+    cargo install --locked cargo-about@0.9.3
+    python3 scripts/gen_third_party_licenses.py
+
+This compiles no part of Peach. CI fails if the file is stale, and the release and
+nightly builds fail if an archive lacks either file. If a DuckDB update bundles a new
+DuckDB version, the script asks for the matching library licenses under
+`licenses/duckdb/`. Code ported from another project needs its copyright line and
+license text under `licenses/ported/`.
+
 ## Submitting changes
 
 - Open an issue first for significant changes so we can agree on the approach before you write code.

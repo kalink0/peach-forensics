@@ -1,14 +1,15 @@
-# Android Intrusion Logging (Advanced Protection Mode, Android 16+) —
-# security_event, Android SecurityLog tag 210012 ("Logging Stopped"). Tag ID
-# and description from AOSP's SecurityLogTags.logtags/SecurityLog.java
-# (Apache-2.0); tag_key cross-confirmed against MVT's
-# SECURITY_EVENT_TAGS and ALEAPP's intrusionDetectionStore.py, both of
-# which parse real device exports of this format:
+# Android Intrusion Logging (Advanced Protection Mode, Android 16+):
+# security_event, SecurityLog tag 210012, `TAG_LOGGING_STOPPED` /
+# `security_logging_stopped`.
+# Tag ID, names and meaning: AOSP, SecurityLogTags.logtags and the Javadoc
+# of SecurityLog.java (Apache-2.0); description in our own words.
+# JSON key `logging_stopped`: AOSP's event name without its `security_`
+# prefix.
 # https://developer.android.com/reference/android/app/admin/SecurityLog
 
 [rule]
 name = "intrusion_log_logging_stopped"
-description = "Security audit logging (this feature) was turned off (SecurityLog tag 210012)"
+description = "The audit log itself stopped recording (SecurityLog tag 210012)"
 version = "1"
 
 [rule.match]

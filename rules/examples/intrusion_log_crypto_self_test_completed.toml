@@ -1,14 +1,15 @@
-# Android Intrusion Logging (Advanced Protection Mode, Android 16+) —
-# security_event, Android SecurityLog tag 210031 ("Crypto Self Test Completed"). Tag ID
-# and description from AOSP's SecurityLogTags.logtags/SecurityLog.java
-# (Apache-2.0); tag_key cross-confirmed against MVT's
-# SECURITY_EVENT_TAGS and ALEAPP's intrusionDetectionStore.py, both of
-# which parse real device exports of this format:
+# Android Intrusion Logging (Advanced Protection Mode, Android 16+):
+# security_event, SecurityLog tag 210031, `TAG_CRYPTO_SELF_TEST_COMPLETED` /
+# `security_crypto_self_test_completed`.
+# Tag ID, names and meaning: AOSP, SecurityLogTags.logtags and the Javadoc
+# of SecurityLog.java (Apache-2.0); description in our own words.
+# JSON key `crypto_self_test_completed`: AOSP's event name without its
+# `security_` prefix.
 # https://developer.android.com/reference/android/app/admin/SecurityLog
 
 [rule]
 name = "intrusion_log_crypto_self_test_completed"
-description = "The device's cryptographic subsystem completed its self-test (SecurityLog tag 210031)"
+description = "The self-test of the cryptographic functions ran to its end; the event says whether it passed (SecurityLog tag 210031)"
 version = "1"
 
 [rule.match]

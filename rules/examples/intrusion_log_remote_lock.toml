@@ -1,14 +1,14 @@
-# Android Intrusion Logging (Advanced Protection Mode, Android 16+) —
-# security_event, Android SecurityLog tag 210022 ("Remote Lock"). Tag ID
-# and description from AOSP's SecurityLogTags.logtags/SecurityLog.java
-# (Apache-2.0); tag_key cross-confirmed against MVT's
-# SECURITY_EVENT_TAGS and ALEAPP's intrusionDetectionStore.py, both of
-# which parse real device exports of this format:
+# Android Intrusion Logging (Advanced Protection Mode, Android 16+):
+# security_event, SecurityLog tag 210022, `TAG_REMOTE_LOCK` /
+# `security_remote_lock`.
+# Tag ID, names and meaning: AOSP, SecurityLogTags.logtags and the Javadoc
+# of SecurityLog.java (Apache-2.0); description in our own words.
+# JSON key `remote_lock`: AOSP's event name without its `security_` prefix.
 # https://developer.android.com/reference/android/app/admin/SecurityLog
 
 [rule]
 name = "intrusion_log_remote_lock"
-description = "An administrator remotely locked the device or a work profile (SecurityLog tag 210022)"
+description = "An admin app locked the device or profile from remote (SecurityLog tag 210022)"
 version = "1"
 
 [rule.match]

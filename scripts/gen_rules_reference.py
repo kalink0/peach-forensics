@@ -169,14 +169,13 @@ def main():
         "feature (Android 16+, built by Google with [Amnesty International's "
         "Security Lab](https://securitylab.amnesty.org/latest/2026/05/android-intrusion-logging-as-a-new-source-of-data-for-consensual-forensic-analysis/) "
         "for spyware forensics) — one rule per Android SecurityLog tag plus "
-        "`dns_event`/`connect_event`. Tag IDs and descriptions sourced from "
-        "Android's own AOSP `SecurityLogTags.logtags`/`SecurityLog.java` "
-        "(Apache-2.0); the JSON format and each event's tag key "
-        "cross-confirmed against two independent tools that parse real "
-        "device exports of the same format — Amnesty's own [Mobile "
+        "`dns_event`/`connect_event`. Tag IDs and meanings come from Android's "
+        "own AOSP `SecurityLogTags.logtags`/`SecurityLog.java` (Apache-2.0), "
+        "described in our own words. The JSON format and its key names were "
+        "checked against two independent tools, Amnesty's own [Mobile "
         "Verification Toolkit](https://github.com/mvt-project/mvt) and "
-        "[ALEAPP](https://github.com/abrignoni/ALEAPP) — see each rule "
-        "file's header comment for the specific citation. Every rule "
+        "[ALEAPP](https://github.com/abrignoni/ALEAPP); some keys differ from "
+        "AOSP's event names — see each rule file's header comment. Every rule "
         "matches `sourcetype = \"intrusion_log\"`."
     )
     out.append("")
@@ -186,7 +185,7 @@ def main():
     out.append("")
     out.append(
         "Stream names and field semantics sourced from iLEAPP's `biome*.py` "
-        "artifact modules (Apache-2.0). The SEGB v1/v2 envelope format decoded "
+        "artifact modules (MIT). The SEGB v1/v2 envelope format decoded "
         "underneath these streams is a Rust port of [CCL Forensics' "
         "ccl_segb project](https://github.com/cclgroupltd/ccl-segb) (MIT) — "
         "see [docs/design/biome-rule-pack-research.md](design/biome-rule-pack-research.md) "

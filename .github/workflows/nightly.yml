@@ -135,11 +135,19 @@ jobs:
 
       - name: Package (Linux)
         if: runner.os == 'Linux'
-        run: tar -C target/release -czf "${{ matrix.artifact_name }}-${{ env.BUILD_ID }}.tar.gz" peach
+        run: tar -czf "${{ matrix.artifact_name }}-${{ env.BUILD_ID }}.tar.gz" LICENSE THIRD-PARTY-LICENSES -C target/release peach
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
-        run: Compress-Archive -Path target\release\peach.exe -DestinationPath "${{ matrix.artifact_name }}-${{ env.BUILD_ID }}.zip"
+        run: Compress-Archive -Path target\release\peach.exe, LICENSE, THIRD-PARTY-LICENSES -DestinationPath "${{ matrix.artifact_name }}-${{ env.BUILD_ID }}.zip"
+
+      - name: Check license files in the archive (Linux)
+        if: runner.os == 'Linux'
+        run: python3 scripts/check_release_archive.py "${{ matrix.artifact_name }}-${{ env.BUILD_ID }}.tar.gz"
+
+      - name: Check license files in the archive (Windows)
+        if: runner.os == 'Windows'
+        run: python scripts/check_release_archive.py "${{ matrix.artifact_name }}-${{ env.BUILD_ID }}.zip"
 
       - name: Upload artifact (Linux)
         if: runner.os == 'Linux'
@@ -179,6 +187,11 @@ jobs:
           BUILD_ID="$(date -u +%Y%m%d)-nightly-${GITHUB_SHA::7}"
           echo "BUILD_ID=$BUILD_ID" >> "$GITHUB_ENV"
 
+      # For the license files and the archive check. Before the downloads:
+      # checkout empties the workspace.
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Download arm64 binary
         uses: actions/download-artifact@v4
         with:
@@ -199,7 +212,10 @@ jobs:
           chmod +x peach
 
       - name: Package
-        run: tar -czf "peach-macos-${{ env.BUILD_ID }}.tar.gz" peach
+        run: tar -czf "peach-macos-${{ env.BUILD_ID }}.tar.gz" peach LICENSE THIRD-PARTY-LICENSES
+
+      - name: Check license files in the archive
+        run: python3 scripts/check_release_archive.py "peach-macos-${{ env.BUILD_ID }}.tar.gz"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

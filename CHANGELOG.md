@@ -18,6 +18,13 @@ All notable changes to Peach will be documented in this file.
 - **Kernel unlock lines scoped to `/kernel`** — `apfs is being UN-locked`, `is now UN-locked` and `Sending notification for volume` moved from `aul_unlock_sessions` (v4) to the new `aul_unlock_kernel_volume` (same tag `unlock_sessions`), which only matches entries from `/kernel`. When used to search, the `log` command writes entries with these strings in its arguments. On the iOS 18.0.1 archive all 59 such entries came from `/kernel`.
 - **CarPlay** — new `aul_carplay_accessory_disconnect` (tag `carplay_connection`): the CarPlay process's ExternalAccessory disconnect messages carrying the accessory connection ID (iLEAPP).
 - AUL rule pack: 53 → 85 rules in total.
+- **Android Intrusion Log rules: new descriptions** — the descriptions of the 46 `security_event` rules were rewritten from Android's own documentation and now also say what the event holds. What the rules match and which tags they set is unchanged.
+
+### Licensing
+
+- **License texts in every download** — all release and nightly archives now contain `LICENSE` and `THIRD-PARTY-LICENSES`, with the licenses of all Rust crates, the libraries bundled with DuckDB, the embedded fonts and ported code. Before, the archives held only the binary. The About dialog links to the complete list.
+- **License texts in rule packs** — rule pack ZIPs now contain `LICENSE` and `THIRD-PARTY-NOTICES`. Older Peach versions can still apply these packs; their update preview shows one extra line, "(license texts, not a rule)".
+- **Corrected attributions** — iLEAPP is under the MIT License, not Apache-2.0 as stated before, and the copyright notices of CCL Forensics' ccl_segb, iLEAPP and DLEAPP are now included.
 
 ## v0.12.0 - 2026-12-14
 

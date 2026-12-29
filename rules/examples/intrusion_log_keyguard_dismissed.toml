@@ -1,14 +1,15 @@
-# Android Intrusion Logging (Advanced Protection Mode, Android 16+) —
-# security_event, Android SecurityLog tag 210006 ("Keyguard Dismissed"). Tag ID
-# and description from AOSP's SecurityLogTags.logtags/SecurityLog.java
-# (Apache-2.0); tag_key cross-confirmed against MVT's
-# SECURITY_EVENT_TAGS and ALEAPP's intrusionDetectionStore.py, both of
-# which parse real device exports of this format:
+# Android Intrusion Logging (Advanced Protection Mode, Android 16+):
+# security_event, SecurityLog tag 210006, `TAG_KEYGUARD_DISMISSED` /
+# `security_keyguard_dismissed`.
+# Tag ID, names and meaning: AOSP, SecurityLogTags.logtags and the Javadoc
+# of SecurityLog.java (Apache-2.0); description in our own words.
+# JSON key `keyguard_dismissed`: AOSP's event name without its `security_`
+# prefix.
 # https://developer.android.com/reference/android/app/admin/SecurityLog
 
 [rule]
 name = "intrusion_log_keyguard_dismissed"
-description = "The lockscreen was dismissed, on a device with a secure lock screen configured (SecurityLog tag 210006)"
+description = "The lock screen was cleared by any means (PIN, pattern, password, biometrics or trust agent); logged only with a secure lock screen (SecurityLog tag 210006)"
 version = "1"
 
 [rule.match]

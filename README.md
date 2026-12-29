@@ -126,8 +126,9 @@ uses [macos-unifiedlogs](https://github.com/mandiant/macos-UnifiedLogs) by
 [@omerbenamram](https://github.com/omerbenamram) (MIT/Apache-2.0). The GUI is
 built on [egui/eframe](https://egui.rs); the bulk timeline on
 [DuckDB](https://duckdb.org) via `duckdb-rs`; the session layer on SQLite via
-`rusqlite`. See the in-app **Help → About → Acknowledgements** tab for the
-full dependency list with licenses.
+`rusqlite`. The in-app **Help → About → Acknowledgements** tab lists these main
+dependencies; [THIRD-PARTY-LICENSES](THIRD-PARTY-LICENSES), included in every
+download, is the complete list with all license texts.
 
 The built-in tagging rule packs (`rules/examples/*.toml`) are built on
 published research and primary sources, not re-derived from scratch. Curated
@@ -140,7 +141,7 @@ version format if you just want the rules for something other than Peach:
   iLEAPP: The
   Reference"](https://leapps.org/blog-post?post=2026-08-01-unified-log-predicate-reference)
   by Alexis Brignoni and later [iLEAPP](https://github.com/abrignoni/iLEAPP)
-  releases, with a handful of
+  releases (MIT), with a handful of
   newer ones (dialed-number recovery, device orientation, Apple Watch
   Crown/button, CarPlay handshake, unlock endpoint and retention) from Tim
   Korver's [Thesis Friday](https://thesisfriday.com/) series and [search
@@ -149,7 +150,7 @@ version format if you just want the rules for something other than Peach:
   and Lionel
   Notari's [ios-unifiedlogs.com](https://www.ios-unifiedlogs.com/). The
   macOS rules (`aul_macos_*`) follow [DLEAPP](https://github.com/abrignoni/DLEAPP)'s
-  macOS Unified Log artifacts.
+  macOS Unified Log artifacts (MIT).
 - **EVTX** — cross-checked against [Microsoft's official Security Auditing
   event
   reference](https://learn.microsoft.com/windows/security/threat-protection/auditing/)
@@ -159,13 +160,15 @@ version format if you just want the rules for something other than Peach:
   report and PowerShell's own logging docs.
 - **journald** — message text sourced directly from OpenSSH, sudo,
   shadow-utils, and systemd's own logging code.
-- **Android Intrusion Log** — tag IDs and descriptions sourced from
-  Android's own AOSP `SecurityLogTags.logtags`/`SecurityLog.java`
-  (Apache-2.0); the JSON format itself and each event's `tag_key`
-  cross-confirmed against two independent implementations that parse real
-  device exports: the [Mobile Verification
+- **Android Intrusion Log** — tag IDs and meanings from Android's own AOSP
+  `SecurityLogTags.logtags`/`SecurityLog.java` (Apache-2.0), described in our
+  own words. The JSON format and its key names were checked against two
+  independent implementations, the [Mobile Verification
   Toolkit](https://github.com/mvt-project/mvt) (Amnesty International's
   Security Lab) and [ALEAPP](https://github.com/abrignoni/ALEAPP).
+- **Apple Biome** — stream names and field meanings from iLEAPP's `biome*.py`
+  modules (MIT). The SEGB reader is a Rust port of CCL Forensics'
+  [ccl_segb](https://github.com/cclgroupltd/ccl-segb) (MIT).
 
 See each rule file's own header comment for its specific citation, and
 [docs/rules-reference.md](docs/rules-reference.md) for the full, generated

@@ -1,6 +1,6 @@
 # Apple Biome/SEGB — Device.KeybagLocked: device keybag (encryption keys) locked
 # Field mapping sourced from iLEAPP's biome*.py artifact modules
-# (Apache-2.0, https://github.com/abrignoni/iLEAPP) — verified against the
+# (MIT, https://github.com/abrignoni/iLEAPP) — verified against the
 # actual upstream project source (not just a local checkout snapshot) on
 # 2026-09-07. Envelope format (SEGB v2) from CCL Forensics' ccl_segb
 # project (MIT, https://github.com/cclgroupltd/ccl-segb), ported to Rust

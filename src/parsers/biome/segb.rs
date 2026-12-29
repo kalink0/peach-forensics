@@ -17,6 +17,11 @@
 //! has no bounds checks of its own; the v1 reader here adds them, see
 //! [`read_v1_records`].
 //!
+//! ccl_segb is Copyright 2020, CCL Forensics (its LICENSE) and Copyright
+//! 2023, CCL Forensics (`ccl_segb1.py`, `ccl_segb2.py`), MIT License. The
+//! full license text is in `licenses/ported/ccl_segb.txt` and ships with
+//! every download in `THIRD-PARTY-LICENSES`.
+//!
 //! # On-disk layout (v1)
 //!
 //! - 56-byte file header: `end_of_data_offset: u32` LE (absolute, from the

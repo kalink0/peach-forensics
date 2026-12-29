@@ -6,6 +6,8 @@ use eframe::egui;
 use crate::ui::dialog_window::show_dialog_window;
 
 const REPO_URL: &str = "https://github.com/kalink0/peach-forensics";
+const THIRD_PARTY_LICENSES_URL: &str =
+    "https://github.com/kalink0/peach-forensics/blob/main/THIRD-PARTY-LICENSES";
 const ISSUES_URL: &str = "https://github.com/kalink0/peach-forensics/issues";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -149,6 +151,12 @@ fn acknowledgements_tab(ui: &mut egui::Ui) {
                 ui.end_row();
             }
         });
+    ui.add_space(4.0);
+    ui.label(crate::fl!(
+        "acknowledgements-all-licenses",
+        file = "THIRD-PARTY-LICENSES"
+    ));
+    ui.hyperlink(THIRD_PARTY_LICENSES_URL);
 
     ui.add_space(10.0);
     // Paths, URLs and the publication title are placeholders, not part of
