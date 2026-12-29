@@ -1,0 +1,38 @@
+# cargo-about configuration, read by scripts/gen_third_party_licenses.py.
+#
+# `accepted` doubles as the preference order for crates offered under a
+# choice of licenses. No copyleft license other than the file-level MPL-2.0
+# belongs in here: a new dependency under anything not listed fails the run.
+accepted = [
+    "Apache-2.0",
+    "MIT",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "BSD-2-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+    "MPL-2.0",
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+]
+
+# Every target release.yml / nightly.yml builds.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+]
+
+# Not part of the shipped binary.
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+# Applies cargo-about's own reviewed clarification for ring, whose license
+# is spread over several files.
+workarounds = ["ring"]

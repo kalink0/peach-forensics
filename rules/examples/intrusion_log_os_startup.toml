@@ -1,14 +1,14 @@
-# Android Intrusion Logging (Advanced Protection Mode, Android 16+) —
-# security_event, Android SecurityLog tag 210009 ("OS Startup"). Tag ID
-# and description from AOSP's SecurityLogTags.logtags/SecurityLog.java
-# (Apache-2.0); tag_key cross-confirmed against MVT's
-# SECURITY_EVENT_TAGS and ALEAPP's intrusionDetectionStore.py, both of
-# which parse real device exports of this format:
+# Android Intrusion Logging (Advanced Protection Mode, Android 16+):
+# security_event, SecurityLog tag 210009, `TAG_OS_STARTUP` /
+# `security_os_startup`.
+# Tag ID, names and meaning: AOSP, SecurityLogTags.logtags and the Javadoc
+# of SecurityLog.java (Apache-2.0); description in our own words.
+# JSON key `os_startup`: AOSP's event name without its `security_` prefix.
 # https://developer.android.com/reference/android/app/admin/SecurityLog
 
 [rule]
 name = "intrusion_log_os_startup"
-description = "The Android OS finished starting up, including its boot-time integrity/verification state (SecurityLog tag 210009)"
+description = "Android started; the event holds the Verified Boot state and the dm-verity mode (SecurityLog tag 210009)"
 version = "1"
 
 [rule.match]

@@ -1,14 +1,16 @@
-# Android Intrusion Logging (Advanced Protection Mode, Android 16+) —
-# security_event, Android SecurityLog tag 210007 ("Keyguard Dismiss Auth Attempt"). Tag ID
-# and description from AOSP's SecurityLogTags.logtags/SecurityLog.java
-# (Apache-2.0); tag_key cross-confirmed against MVT's
-# SECURITY_EVENT_TAGS and ALEAPP's intrusionDetectionStore.py, both of
-# which parse real device exports of this format:
+# Android Intrusion Logging (Advanced Protection Mode, Android 16+):
+# security_event, SecurityLog tag 210007,
+# `TAG_KEYGUARD_DISMISS_AUTH_ATTEMPT` /
+# `security_keyguard_dismiss_auth_attempt`.
+# Tag ID, names and meaning: AOSP, SecurityLogTags.logtags and the Javadoc
+# of SecurityLog.java (Apache-2.0); description in our own words.
+# JSON key `keyguard_dismiss_auth_attempt`: AOSP's event name without its
+# `security_` prefix.
 # https://developer.android.com/reference/android/app/admin/SecurityLog
 
 [rule]
 name = "intrusion_log_keyguard_dismiss_auth_attempt"
-description = "An authentication attempt was made to unlock the lockscreen, successful or not (SecurityLog tag 210007)"
+description = "Someone tried to authenticate at the lock screen; the event says whether it worked and whether the method was a strong one (SecurityLog tag 210007)"
 version = "1"
 
 [rule.match]

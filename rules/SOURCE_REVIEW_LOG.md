@@ -100,14 +100,25 @@ comes from [Amnesty International Security Lab's
 announcement](https://securitylab.amnesty.org/latest/2026/05/android-intrusion-logging-as-a-new-source-of-data-for-consensual-forensic-analysis/)
 (built by Google with Amnesty for spyware/"consensual" forensic analysis). Primary
 source for the rule content is AOSP's own `SecurityLogTags.logtags`/`SecurityLog.java`
-(Apache-2.0), for tag ID, tag_key, and description in all 46 `security_event` rules
-plus `dns_event`/`connect_event` (`rules/examples/intrusion_log_*.toml`, 48 files).
-Cross-confirmed against two independent tools that parse real device exports of the
-same format: Amnesty's own [Mobile Verification
-Toolkit](https://github.com/mvt-project/mvt) (`SECURITY_EVENT_TAGS`) and
-[ALEAPP](https://github.com/abrignoni/ALEAPP) (`intrusionDetectionStore.py`'s
-`_SECURITY_TAGS`) — cited for validation only, not as a text source. See each rule
-file's header comment for the exact citation. Android's own docs describe this feature as still being expanded, so worth re-checking against a fresh AOSP/MVT state when a new SecurityLog tag ships.
+(Apache-2.0), for tag ID, event name and meaning in all 46 `security_event` rules
+(`rules/examples/intrusion_log_*.toml`, 48 files with `dns_event`/`connect_event`).
+The JSON key names were checked against two independent tools: Amnesty's own [Mobile
+Verification Toolkit](https://github.com/mvt-project/mvt) (`SECURITY_EVENT_TAGS`) and
+[ALEAPP](https://github.com/abrignoni/ALEAPP) — for validation only, not as a text
+source. ALEAPP's `_SECURITY_TAGS` uses AOSP's names, which differ from the JSON key for
+nine tags; its notes name three of the export spellings (`adb_shell_cmd`,
+`adb_sync_send_file`, `key_destruction`).
+
+**Texts rewritten 2026-12-29:** display names and descriptions were close to MVT's,
+which is under the MVT License 1.1 (not compatible with Apache-2.0). All 46 were written
+anew from the AOSP Javadoc, the display names replaced by AOSP's constants. No `match` or
+`tag` change, so no version change.
+
+**Open:** current MVT lists `media_mounted`, `media_unmounted` and `key_imported` for
+exports; our rules match `media_mount`, `media_unmount` and `key_import`. Needs a real
+export to settle.
+
+Android's own docs describe this feature as still being expanded, so worth re-checking against a fresh AOSP/MVT state when a new SecurityLog tag ships.
 
 **Reviewed:** 2026-09-02.
 

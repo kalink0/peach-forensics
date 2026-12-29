@@ -1,14 +1,15 @@
-# Android Intrusion Logging (Advanced Protection Mode, Android 16+) —
-# security_event, Android SecurityLog tag 210023 ("Wipe Failure"). Tag ID
-# and description from AOSP's SecurityLogTags.logtags/SecurityLog.java
-# (Apache-2.0); tag_key cross-confirmed against MVT's
-# SECURITY_EVENT_TAGS and ALEAPP's intrusionDetectionStore.py, both of
-# which parse real device exports of this format:
+# Android Intrusion Logging (Advanced Protection Mode, Android 16+):
+# security_event, SecurityLog tag 210023, `TAG_WIPE_FAILURE` /
+# `security_wipe_failed`.
+# Tag ID, names and meaning: AOSP, SecurityLogTags.logtags and the Javadoc
+# of SecurityLog.java (Apache-2.0); description in our own words.
+# JSON key `wipe_failure`: differs from AOSP's event name; it is the key
+# used in exports, as handled by MVT (key name only).
 # https://developer.android.com/reference/android/app/admin/SecurityLog
 
 [rule]
 name = "intrusion_log_wipe_failure"
-description = "A device or user-data wipe was attempted and failed (SecurityLog tag 210023)"
+description = "Wiping the device or the data of a user did not succeed (SecurityLog tag 210023)"
 version = "1"
 
 [rule.match]

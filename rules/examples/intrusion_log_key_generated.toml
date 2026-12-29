@@ -1,14 +1,15 @@
-# Android Intrusion Logging (Advanced Protection Mode, Android 16+) —
-# security_event, Android SecurityLog tag 210024 ("Key Generated"). Tag ID
-# and description from AOSP's SecurityLogTags.logtags/SecurityLog.java
-# (Apache-2.0); tag_key cross-confirmed against MVT's
-# SECURITY_EVENT_TAGS and ALEAPP's intrusionDetectionStore.py, both of
-# which parse real device exports of this format:
+# Android Intrusion Logging (Advanced Protection Mode, Android 16+):
+# security_event, SecurityLog tag 210024, `TAG_KEY_GENERATED` /
+# `security_key_generated`.
+# Tag ID, names and meaning: AOSP, SecurityLogTags.logtags and the Javadoc
+# of SecurityLog.java (Apache-2.0); description in our own words.
+# JSON key `key_generated`: AOSP's event name without its `security_`
+# prefix.
 # https://developer.android.com/reference/android/app/admin/SecurityLog
 
 [rule]
 name = "intrusion_log_key_generated"
-description = "A cryptographic key was generated in the device's keystore (SecurityLog tag 210024)"
+description = "An app or service requested a new cryptographic key; the event holds result, key alias and requesting UID (SecurityLog tag 210024)"
 version = "1"
 
 [rule.match]

@@ -1,14 +1,15 @@
-# Android Intrusion Logging (Advanced Protection Mode, Android 16+) —
-# security_event, Android SecurityLog tag 210008 ("Keyguard Secured"). Tag ID
-# and description from AOSP's SecurityLogTags.logtags/SecurityLog.java
-# (Apache-2.0); tag_key cross-confirmed against MVT's
-# SECURITY_EVENT_TAGS and ALEAPP's intrusionDetectionStore.py, both of
-# which parse real device exports of this format:
+# Android Intrusion Logging (Advanced Protection Mode, Android 16+):
+# security_event, SecurityLog tag 210008, `TAG_KEYGUARD_SECURED` /
+# `security_keyguard_secured`.
+# Tag ID, names and meaning: AOSP, SecurityLogTags.logtags and the Javadoc
+# of SecurityLog.java (Apache-2.0); description in our own words.
+# JSON key `keyguard_secured`: AOSP's event name without its `security_`
+# prefix.
 # https://developer.android.com/reference/android/app/admin/SecurityLog
 
 [rule]
 name = "intrusion_log_keyguard_secured"
-description = "The device screen was locked, either by the user or after an inactivity timeout (SecurityLog tag 210008)"
+description = "The device went into the locked state, through the user or a timeout (SecurityLog tag 210008)"
 version = "1"
 
 [rule.match]

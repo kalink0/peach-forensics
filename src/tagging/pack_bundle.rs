@@ -38,10 +38,12 @@ impl PackManifest {
     /// This manifest's `rule_name → rule_version` — the candidate side of
     /// `tagging::pack_diff::diff`'s comparison (the active side comes from
     /// `tagging::builtin::active_rule_versions`), for the "Rule packs..."
-    /// preview.
+    /// preview. Skips the license files a bundle also lists (`LICENSE`,
+    /// `THIRD-PARTY-NOTICES`): only `*.toml` files are rules.
     pub fn rule_versions(&self) -> crate::tagging::pack_diff::RuleVersions {
         self.files
             .iter()
+            .filter(|entry| entry.name.ends_with(".toml"))
             .map(|entry| (entry.rule_name.clone(), entry.rule_version.clone()))
             .collect()
     }
@@ -723,6 +725,13 @@ rule_version = \"2\"
                     name: "aul_b.toml".to_string(),
                     sha256: "y".to_string(),
                     rule_name: "aul_b".to_string(),
+                    rule_version: "1".to_string(),
+                },
+                // Listed for its hash, but not a rule.
+                PackFileEntry {
+                    name: "LICENSE".to_string(),
+                    sha256: "z".to_string(),
+                    rule_name: "(license texts, not a rule)".to_string(),
                     rule_version: "1".to_string(),
                 },
             ],

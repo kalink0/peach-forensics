@@ -1,7 +1,15 @@
 # Local checks that mirror what CI runs — run before pushing.
 
 # Run everything CI checks.
-check: fmt-check clippy test
+check: licenses-check fmt-check clippy test
+
+# Fail if THIRD-PARTY-LICENSES does not match the dependencies.
+licenses-check:
+    python3 scripts/gen_third_party_licenses.py --check
+
+# Regenerate THIRD-PARTY-LICENSES (needs cargo-about, see CONTRIBUTING.md).
+licenses:
+    python3 scripts/gen_third_party_licenses.py
 
 # Format the codebase.
 fmt:

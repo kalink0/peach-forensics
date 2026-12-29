@@ -97,7 +97,7 @@ about-license = Licensed under the Apache License 2.0
 about-report-bug = Report a bug or request a feature
 
 acknowledgements-intro = Peach is built on the shoulders of the open-source and DFIR community.
-acknowledgements-dependencies = Rust crate dependencies
+acknowledgements-dependencies = Main Rust crate dependencies
 # Role column of the dependency table. Product names (DuckDB, SQLite, AUL,
 # EVTX) and "Public Domain" (a license) stay as written.
 acknowledgements-role-gui = GUI framework
@@ -106,6 +106,8 @@ acknowledgements-role-rusqlite = Session DB (bundles SQLite, Public Domain)
 acknowledgements-role-aul = AUL (.logarchive) parsing
 acknowledgements-role-evtx = Windows EVTX parsing
 acknowledgements-role-rfd = Native file dialogs
+# Below the dependency table. $file is a file name.
+acknowledgements-all-licenses = This is a selection. The complete list of third-party components with their license texts is in the file { $file }, included in every download and available online:
 acknowledgements-research = Research
 # The research paragraphs below credit sources. $files are file paths, $url
 # a web address, $title a publication title: Peach fills them in. Keep
@@ -117,7 +119,7 @@ acknowledgements-research-journald = The built-in journald tagging rule pack ({ 
 # SecurityLogTags.logtags and SecurityLog.java are file names.
 acknowledgements-research-intrusion-log = The built-in Android Intrusion Log tagging rule pack ({ $files }) sources tag IDs and descriptions from Android's own AOSP SecurityLogTags.logtags / SecurityLog.java, cross-confirmed against two independent tools that parse the same real-world export format: the Mobile Verification Toolkit (Amnesty International's Security Lab) and ALEAPP.
 # biome*.py is a file name pattern; ccl_segb a project name.
-acknowledgements-research-biome = The built-in Apple Biome (SEGB) tagging rule pack ({ $files }) sources stream names and field semantics from iLEAPP's biome*.py artifact modules (Apache-2.0). The SEGB v1/v2 envelope format is a Rust port of CCL Forensics' ccl_segb project (MIT) — { $url }.
+acknowledgements-research-biome = The built-in Apple Biome (SEGB) tagging rule pack ({ $files }) sources stream names and field semantics from iLEAPP's biome*.py artifact modules (MIT). The SEGB v1/v2 envelope format is a Rust port of CCL Forensics' ccl_segb project (MIT) — { $url }.
 acknowledgements-special-thanks = Special thanks
 # $menu_path is the menu location of the theme, e.g. "View → Theme → Rainbow".
 acknowledgements-rainbow = @dugeonlady — for suggesting the Rainbow theme in crush. Peach's Rainbow theme ({ $menu_path }) carries over the same cycle and colors.

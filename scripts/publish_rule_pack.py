@@ -26,7 +26,7 @@ the peach-rules CI workflow does.
 
 Output goes to dist/peach-rules-v{N}.zip (gitignored — a build artifact,
 not something to commit) plus dist/peach-rules-v{N}/manifest.toml and the
-included rule files, unzipped, for inspection before publishing, and
+included files, unzipped, for inspection before publishing, and
 dist/peach-rules-v{N}-notes.md — a rule-name-to-version table meant to be
 passed straight to `gh release create --notes-file`, so the release page
 itself answers "which version is rule X at in this pack?" without anyone
@@ -49,6 +49,18 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RULES_DIR = REPO_ROOT / "rules" / "examples"
 DIST_DIR = REPO_ROOT / "dist"
+PORTED_LICENSES_DIR = REPO_ROOT / "licenses" / "ported"
+
+# Every Peach release so far refuses a bundle holding a file its manifest
+# doesn't list, and requires a rule_name/rule_version for each listed one.
+# So the license files get an entry like the rules do, all under this one
+# name: Peach up to v0.12.0 shows it as a single extra line in the update
+# preview, later versions leave it out. Loading rules only ever looks at
+# *.toml files, in every version.
+LICENSE_ENTRY_NAME = "(license texts, not a rule)"
+# The projects the rules themselves draw on. ccl_segb is ported into Peach's
+# parser, not into any rule.
+RULE_SOURCES = ("iLEAPP", "DLEAPP")
 
 FAMILY_PREFIXES = ("aul_", "evtx_", "journald_", "intrusion_log_", "biome_")
 TAG_PATTERN = re.compile(r"^peach-rules-v(\d+)$")
@@ -94,6 +106,17 @@ def load_rule_name_and_version(path: Path) -> tuple[str, str]:
             "docs/design/rule-pack-updates.md §5)"
         )
     return name, version
+
+
+def third_party_notices() -> str:
+    parts = [
+        "THIRD-PARTY NOTICES - Peach rule pack\n\n"
+        "The rules are licensed under the Apache License 2.0, see LICENSE. Many of\n"
+        "them are based on the projects below; each rule file's header comment names\n"
+        "its own sources.\n"
+    ]
+    parts += [(PORTED_LICENSES_DIR / f"{name}.txt").read_text() for name in RULE_SOURCES]
+    return f"\n{'-' * 78}\n\n".join(parts)
 
 
 def sha256_of(path: Path) -> str:
@@ -223,17 +246,29 @@ def main() -> None:
         shutil.rmtree(staging_dir)
     staging_dir.mkdir(parents=True)
 
-    manifest_path = staging_dir / "manifest.toml"
-    write_manifest(manifest_path, pack_version, min_peach_version, entries)
-
     for entry in entries:
         shutil.copy2(entry["path"], staging_dir / entry["name"])
+
+    shutil.copy2(REPO_ROOT / "LICENSE", staging_dir / "LICENSE")
+    (staging_dir / "THIRD-PARTY-NOTICES").write_text(third_party_notices())
+    license_entries = [
+        {
+            "name": name,
+            "sha256": sha256_of(staging_dir / name),
+            "rule_name": LICENSE_ENTRY_NAME,
+            "rule_version": "1",
+        }
+        for name in ("LICENSE", "THIRD-PARTY-NOTICES")
+    ]
+
+    manifest_path = staging_dir / "manifest.toml"
+    write_manifest(manifest_path, pack_version, min_peach_version, entries + license_entries)
 
     if zip_path.exists():
         zip_path.unlink()
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.write(manifest_path, manifest_path.name)
-        for entry in entries:
+        for entry in entries + license_entries:
             zf.write(staging_dir / entry["name"], entry["name"])
 
     notes_path = DIST_DIR / f"{bundle_name}-notes.md"
