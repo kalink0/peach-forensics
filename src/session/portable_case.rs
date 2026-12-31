@@ -39,7 +39,14 @@ use crate::db::timeline_queries::{self, Query};
 use crate::db::timeline_schema::setup_timeline_schema_in;
 use crate::session::persist::{self, ImportedFrom, NewActivityLogEntry, SessionPaths};
 
-pub const PORTABLE_CASE_FORMAT_VERSION: u32 = 1;
+/// Version history:
+/// - 1: every `log_entries.raw` holds text.
+/// - 2: `raw` is NULL where the raw record is the entry's `fields` JSON
+///   ([`crate::model::log_entry::Raw::SameAsFields`]). A Peach that only
+///   knows version 1 expects `raw` text in every row, so it must refuse
+///   such a case instead of failing on the first NULL. Version 1 cases
+///   still import unchanged.
+pub const PORTABLE_CASE_FORMAT_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PortableCaseManifest {
@@ -861,6 +868,68 @@ mod tests {
         // own tests.
         drop(imported_conn);
         drop(imported_sqlite);
+        std::fs::remove_file(&session_sqlite_path).ok();
+        std::fs::remove_file(&out_path).ok();
+        std::fs::remove_dir_all(&sessions_dir).ok();
+    }
+
+    /// An entry whose raw record is its `fields` (NULL `raw`, as AUL writes
+    /// it) must survive export and import as such: still NULL, and its raw
+    /// text still reads as the exact `fields` text.
+    #[test]
+    fn export_then_import_keeps_a_raw_record_stored_as_fields() {
+        let conn = duckdb::Connection::open_in_memory().unwrap();
+        let (source_id, _ids) = seed_timeline(&conn, &["text entry"]);
+        let fields = r#"{"message":"aul entry","subsystem":"com.example.peach"}"#;
+        conn.execute(
+            "INSERT INTO log_entries
+                (event_id_source, event_id_seq, timestamp_utc, level, message, raw, fields)
+             VALUES (?, 1, ?, 'Info', 'aul entry', NULL, ?)",
+            duckdb::params![source_id, chrono::Utc::now().naive_utc(), fields],
+        )
+        .unwrap();
+
+        let session_sqlite_path = temp_path("raw-as-fields", "sqlite");
+        {
+            let session_conn = rusqlite::Connection::open(&session_sqlite_path).unwrap();
+            setup_session_schema(&session_conn).unwrap();
+        }
+        let out_path = temp_path("raw-as-fields-out", "peachcase");
+        let (tx, _rx) = mpsc::channel();
+        export_portable_case(
+            &conn,
+            &session_sqlite_path,
+            "session-20261231-120000",
+            None,
+            "",
+            &out_path,
+            &std::env::temp_dir(),
+            &tx,
+        )
+        .unwrap();
+
+        let sessions_dir = temp_path("raw-as-fields-sessions", "dir");
+        std::fs::create_dir_all(&sessions_dir).unwrap();
+        let (import_tx, _import_rx) = mpsc::channel();
+        let session_paths =
+            import_portable_case(&out_path, &sessions_dir, &std::env::temp_dir(), &import_tx)
+                .unwrap();
+
+        let imported_conn = duckdb::Connection::open(&session_paths.duckdb_path).unwrap();
+        let (stored_raw, raw_text): (Option<String>, String) = imported_conn
+            .query_row(
+                &format!(
+                    "SELECT le.raw, {} FROM log_entries AS le WHERE le.message = 'aul entry'",
+                    crate::db::timeline_schema::RAW_TEXT_SQL
+                ),
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(stored_raw, None);
+        assert_eq!(raw_text, fields);
+
+        drop(imported_conn);
         std::fs::remove_file(&session_sqlite_path).ok();
         std::fs::remove_file(&out_path).ok();
         std::fs::remove_dir_all(&sessions_dir).ok();

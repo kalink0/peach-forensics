@@ -85,7 +85,7 @@ use anyhow::{Context, anyhow, bail};
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 
-use crate::model::log_entry::ParsedRecord;
+use crate::model::log_entry::{ParsedRecord, Raw};
 use crate::parsers::{LogParser, ParserConfig, SkippedRecord};
 
 /// `security_event`'s own metadata keys — everything in that event's inner
@@ -266,7 +266,7 @@ fn parse_line(line: &str) -> anyhow::Result<ParsedRecord> {
         timestamp_utc,
         level: None,
         message: Some(message),
-        raw: line.to_string(),
+        raw: Raw::Text(line.to_string()),
         fields: Value::Object(fields),
     })
 }

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use duckdb::{Connection, types::Value};
 
+use crate::db::timeline_schema::RAW_TEXT_SQL;
 use crate::model::event_id::EventId;
 use crate::model::timezone_spec::TimezoneSpec;
 
@@ -372,7 +373,7 @@ fn compile_term_kind(kind: &TermKind) -> (String, Vec<Value>) {
         TermKind::FreeText(text) => {
             let pattern = Value::Text(format!("%{}%", escape_like(text)));
             (
-                "(le.message LIKE ? ESCAPE '\\' OR le.raw LIKE ? ESCAPE '\\')".to_string(),
+                format!("(le.message LIKE ? ESCAPE '\\' OR {RAW_TEXT_SQL} LIKE ? ESCAPE '\\')"),
                 vec![pattern.clone(), pattern],
             )
         }
@@ -430,7 +431,7 @@ fn compile_term_kind(kind: &TermKind) -> (String, Vec<Value>) {
                 Field::SourceFile => "s.path".to_string(),
                 Field::SourceId => "s.source_file_id".to_string(),
                 Field::Message => "le.message".to_string(),
-                Field::Raw => "le.raw".to_string(),
+                Field::Raw => RAW_TEXT_SQL.to_string(),
                 Field::EventId => event_code_case_sql("le.fields", "s.sourcetype"),
                 Field::Host => host_case_sql("le.fields", "s.sourcetype"),
                 Field::Process => process_case_sql("le.fields", "s.sourcetype"),
@@ -969,14 +970,14 @@ pub fn fetch_full_entry(
     event_id: EventId,
     display_tz: &TimezoneSpec,
 ) -> anyhow::Result<Option<FullEntry>> {
-    let mut stmt = conn.prepare(
-        "SELECT le.timestamp_utc, le.level, le.message, le.raw, le.fields,
+    let mut stmt = conn.prepare(&format!(
+        "SELECT le.timestamp_utc, le.level, le.message, {RAW_TEXT_SQL}, le.fields,
                 (SELECT string_agg(it.tag_value, ',') FROM import_tags AS it
                  WHERE it.event_id_source = le.event_id_source
                  AND it.event_id_seq = le.event_id_seq) AS tags
          FROM log_entries AS le
-         WHERE le.event_id_source = ? AND le.event_id_seq = ?",
-    )?;
+         WHERE le.event_id_source = ? AND le.event_id_seq = ?"
+    ))?;
     let mut rows = stmt.query(duckdb::params![
         event_id.source_file_id.to_string(),
         event_id.sequence_number.value() as i64
@@ -2987,6 +2988,49 @@ mod tests {
             let text = entry.to_text();
             assert!(text.contains("Raw: the literal original line"));
             assert!(text.contains("Fields: {\"ip\":\"10.0.0.1\"}"));
+        }
+
+        /// An entry whose raw record is its `fields` (NULL `raw`, as AUL
+        /// writes it) reads and searches as if the text were stored in
+        /// `raw`: free text, `raw=`, `raw~`, and the full-entry view.
+        #[test]
+        fn raw_stored_as_fields_is_searched_and_shown_like_stored_raw() {
+            let conn = open_test_db();
+            let source_file_id = SourceFileId::new_random();
+            insert_source(&conn, source_file_id, "aul");
+            let event_id = EventId {
+                source_file_id,
+                sequence_number: SequenceCounter::new().next_sequence_number(),
+            };
+            let fields = r#"{"message":"short","process":"/usr/libexec/sharingd"}"#;
+            conn.execute(
+                "INSERT INTO log_entries
+                    (event_id_source, event_id_seq, timestamp_utc, level, message, raw, fields)
+                 VALUES (?, ?, ?, 'Info', 'short', NULL, ?)",
+                duckdb::params![
+                    event_id.source_file_id.to_string(),
+                    event_id.sequence_number.value() as i64,
+                    Utc::now().naive_utc(),
+                    fields,
+                ],
+            )
+            .unwrap();
+
+            // "sharingd" is only in the raw record, not in the message.
+            for query in ["sharingd", "raw=sharingd", "raw~libexec/shar"] {
+                assert_eq!(
+                    count_matching(&conn, &Query::parse(query)).unwrap(),
+                    1,
+                    "{query}"
+                );
+            }
+            assert_eq!(
+                count_matching(&conn, &Query::parse("NOT raw=sharingd")).unwrap(),
+                0
+            );
+
+            let entry = fetch_full_entry(&conn, event_id, &utc()).unwrap().unwrap();
+            assert_eq!(entry.raw, fields);
         }
 
         #[test]

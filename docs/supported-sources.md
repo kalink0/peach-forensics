@@ -50,9 +50,11 @@ selecting either just works, no manual restructuring needed:
   `._*.tracev3` file is parsed, and fails visibly if it isn't valid.
 - `level` is the raw `LogType` variant name (`Error`, `Info`,
   `ProcessSignpostStart`, …) — not remapped into an INFO/WARN/ERROR scheme.
-- `raw` and `fields` both hold the complete extracted record as JSON — there's no
-  single "original line" for a binary source, so the full structured extraction
-  is the most faithful equivalent.
+- `fields` holds the complete extracted record as JSON — there's no single
+  "original line" for a binary source, so the full structured extraction is
+  the most faithful equivalent. That JSON is also the entry's `raw` record: it
+  is stored once, and `raw` is read from `fields` byte for byte, so viewing,
+  copying and searching `raw` work as for every other source.
 - **Known limitation:** entries whose format string lives in a *different*
   `.tracev3` file's oversize data than the entry itself get only a single-pass
   resolution attempt (no cross-file second pass yet). Unresolved ones still show

@@ -4,7 +4,7 @@ use anyhow::{Context, anyhow};
 use chrono::{DateTime, Utc};
 use evtx::{EvtxParser as EvtxCrateParser, ParserSettings, SerializedEvtxRecord};
 
-use crate::model::log_entry::ParsedRecord;
+use crate::model::log_entry::{ParsedRecord, Raw};
 use crate::parsers::evtx_templates;
 use crate::parsers::{LogParser, ParserConfig, SkippedRecord};
 
@@ -140,7 +140,7 @@ fn to_parsed_record(
         timestamp_utc,
         level,
         message,
-        raw,
+        raw: Raw::Text(raw),
         fields,
     })
 }
@@ -358,7 +358,11 @@ mod tests {
                 .and_then(|v| v.as_u64()),
             Some(4625)
         );
-        assert!(parsed.raw.contains("4625"));
+        // The raw record is the serialized `fields`, so it carries the event ID too.
+        let Raw::Text(raw) = &parsed.raw else {
+            panic!("EVTX keeps its raw record as text");
+        };
+        assert!(raw.contains("4625"));
     }
 
     #[test]

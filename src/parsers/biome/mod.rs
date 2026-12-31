@@ -46,7 +46,7 @@ use std::path::Path;
 use anyhow::Context;
 use serde_json::{Map, Value, json};
 
-use crate::model::log_entry::ParsedRecord;
+use crate::model::log_entry::{ParsedRecord, Raw};
 use crate::parsers::{LogParser, ParserConfig, SkippedRecord};
 
 pub struct BiomeParser;
@@ -192,7 +192,7 @@ fn segb_record_to_parsed_record(record: segb::SegbRecord, stream: Option<&str>) 
         timestamp_utc: record.timestamp_utc,
         level: None,
         message: Some(message),
-        raw,
+        raw: Raw::Text(raw),
         fields,
     }
 }

@@ -3,7 +3,7 @@ use std::path::Path;
 use anyhow::{Context, anyhow, bail};
 use chrono::{DateTime, Utc};
 
-use crate::model::log_entry::ParsedRecord;
+use crate::model::log_entry::{ParsedRecord, Raw};
 use crate::parsers::{LogParser, ParserConfig, SkippedRecord};
 
 /// Hand-rolled reader for the systemd journal binary file format.
@@ -353,7 +353,7 @@ fn parse_entry_object(
         timestamp_utc,
         level,
         message,
-        raw,
+        raw: Raw::Text(raw),
         fields,
     })
 }

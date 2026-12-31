@@ -958,7 +958,9 @@ A `.peachcase` file carries an integrity check (computed at export, verified
 at import) — a bundle that was corrupted or modified in transit is refused
 with a clear error rather than imported anyway. A bundle exported by a
 newer version of Peach than the one importing it is refused the same way,
-rather than risking a partial or wrong import.
+rather than risking a partial or wrong import. Peach 2027.1.0 and later
+export format version 2 (AUL entries store their raw record once), which
+Peach v0.12.0 and older refuse; newer Peach still imports older cases.
 
 ## View and Help menus
 

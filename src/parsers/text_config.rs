@@ -5,7 +5,7 @@ use anyhow::{Context, anyhow, bail};
 use chrono::{DateTime, Utc};
 use regex::Regex;
 
-use crate::model::log_entry::ParsedRecord;
+use crate::model::log_entry::{ParsedRecord, Raw};
 use crate::model::timezone_spec::TimezoneSpec;
 use crate::parsers::{LogParser, ParserConfig, SkippedRecord};
 
@@ -229,7 +229,7 @@ pub(crate) fn parse_block(
         timestamp_utc,
         level,
         message,
-        raw,
+        raw: Raw::Text(raw),
         fields: serde_json::Value::Object(fields),
     })
 }
@@ -377,7 +377,10 @@ message = "msg"
         let record = &records[0];
         assert_eq!(
             record.raw,
-            "2026-07-28 12:00:00 ERROR something broke\n  at foo.bar()\n  at baz.qux()"
+            Raw::Text(
+                "2026-07-28 12:00:00 ERROR something broke\n  at foo.bar()\n  at baz.qux()"
+                    .to_string()
+            )
         );
         assert_eq!(
             record.timestamp_utc,
@@ -950,8 +953,14 @@ timestamp_format = "%Y-%m-%dT%H:%M:%S%z"
             .unwrap();
 
         assert_eq!(records.len(), 2);
-        assert_eq!(records[0].raw, "2026-07-28T12:00:00+0200 first good");
-        assert_eq!(records[1].raw, "2026-07-28T12:00:02+0200 second good");
+        assert_eq!(
+            records[0].raw,
+            Raw::Text("2026-07-28T12:00:00+0200 first good".to_string())
+        );
+        assert_eq!(
+            records[1].raw,
+            Raw::Text("2026-07-28T12:00:02+0200 second good".to_string())
+        );
         assert_eq!(skipped.len(), 1);
         assert_eq!(skipped[0].location, "line 2");
         assert!(skipped[0].reason.contains("does not match"));
