@@ -193,6 +193,7 @@ mod tests {
     use super::*;
     use crate::db::timeline_schema::setup_timeline_schema;
     use crate::model::event_id::SequenceCounter;
+    use crate::model::log_entry::Raw;
 
     fn sample_entry(level: Option<&str>, fields: serde_json::Value) -> LogEntry {
         LogEntry {
@@ -203,7 +204,7 @@ mod tests {
             timestamp_utc: Utc::now(),
             level: level.map(str::to_string),
             message: None,
-            raw: "raw".to_string(),
+            raw: Raw::Text("raw".to_string()),
             fields,
         }
     }
@@ -234,7 +235,7 @@ mod tests {
                 entry.timestamp_utc.naive_utc(),
                 entry.level,
                 entry.message,
-                entry.raw,
+                entry.raw.column_value(),
                 entry.fields,
             ],
         )

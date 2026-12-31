@@ -3824,7 +3824,7 @@ fn flush_batch(
                 entry.timestamp_utc.naive_utc(),
                 entry.level,
                 entry.message,
-                entry.raw,
+                entry.raw.column_value(),
                 entry.fields,
             ])?;
         }

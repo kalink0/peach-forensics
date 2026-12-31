@@ -218,6 +218,7 @@ pub fn parse_source_streaming(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::log_entry::Raw;
     use chrono::Utc;
     use std::io::Write;
     use std::path::PathBuf;
@@ -242,7 +243,7 @@ mod tests {
                     timestamp_utc: Utc::now(),
                     level: None,
                     message: Some(format!("entry {i}")),
-                    raw: format!("raw entry {i}"),
+                    raw: Raw::Text(format!("raw entry {i}")),
                     fields: serde_json::Value::Null,
                 })
                 .collect();
@@ -279,7 +280,7 @@ mod tests {
                 timestamp_utc: Utc::now(),
                 level: None,
                 message: Some("entry".to_string()),
-                raw: "raw entry".to_string(),
+                raw: Raw::Text("raw entry".to_string()),
                 fields: serde_json::Value::Null,
             })?;
             (progress.on_bytes)(20);

@@ -8,7 +8,7 @@ use macos_unifiedlogs::parser::{build_log, collect_timesync, parse_log};
 use macos_unifiedlogs::traits::{FileProvider, SourceFile};
 use macos_unifiedlogs::unified_log::{LogData, UnifiedLogData};
 
-use crate::model::log_entry::ParsedRecord;
+use crate::model::log_entry::{ParsedRecord, Raw};
 use crate::parsers::{LogParser, ParserConfig, SkippedRecord, StreamingProgress};
 
 mod bounded_cache;
@@ -359,17 +359,12 @@ fn dir_names(path: &Path) -> std::io::Result<Vec<String>> {
 ///
 /// `level` is the [`macos_unifiedlogs::unified_log::LogType`] variant name
 /// verbatim (e.g. `"Error"`, `"ProcessSignpostStart"`) rather than being
-/// forced into an INFO/WARN/ERROR scheme nobody asked for. `raw`/`fields`
-/// both hold the full serialized `LogData` — for a binary source there's no
-/// literal "original line", so the complete structured extraction before
-/// any field-mapping is the most faithful equivalent of "raw".
-///
-/// `fields` is serialized from `entry` once; `raw` is then rendered from
-/// `fields` rather than serialized from `entry` a second time — same bytes
-/// (`Value`'s `Display` impl produces the identical compact JSON
-/// `serde_json::to_string` would), one fewer full independent copy of every
-/// entry's data held at once. At AUL's typical entry volume that's not a
-/// cosmetic saving — see the module-level doc comment.
+/// forced into an INFO/WARN/ERROR scheme nobody asked for. `fields` holds
+/// the full serialized `LogData` — for a binary source there's no literal
+/// "original line", so the complete structured extraction before any
+/// field-mapping is the most faithful equivalent of "raw". That makes the
+/// raw record [`Raw::SameAsFields`]: stored once instead of a second,
+/// byte-identical copy, which roughly halves an AUL session's size.
 fn to_parsed_record(entry: LogData) -> anyhow::Result<ParsedRecord> {
     // `entry.time` is unix-epoch nanoseconds as f64; at this magnitude f64
     // only has ~256ns resolution (already the crate's own precision limit),
@@ -378,13 +373,12 @@ fn to_parsed_record(entry: LogData) -> anyhow::Result<ParsedRecord> {
     let level = Some(format!("{:?}", entry.log_type));
     let message = Some(entry.message.clone());
     let fields = serde_json::to_value(&entry).context("failed to serialize AUL log entry")?;
-    let raw = fields.to_string();
 
     Ok(ParsedRecord {
         timestamp_utc,
         level,
         message,
-        raw,
+        raw: Raw::SameAsFields,
         fields,
     })
 }
@@ -521,14 +515,12 @@ mod tests {
     }
 
     #[test]
-    fn to_parsed_record_preserves_message_and_full_entry_in_raw_and_fields() {
+    fn to_parsed_record_preserves_message_and_full_entry_in_fields() {
         let entry = sample_log_data(0.0, "something happened", LogType::Error);
 
         let record = to_parsed_record(entry).unwrap();
 
         assert_eq!(record.message.as_deref(), Some("something happened"));
-        assert!(record.raw.contains("something happened"));
-        assert!(record.raw.contains("com.example.peach"));
         assert_eq!(
             record.fields.get("subsystem").and_then(|v| v.as_str()),
             Some("com.example.peach")
@@ -539,17 +531,18 @@ mod tests {
         );
     }
 
+    /// The raw record is only stored once, in `fields`, so `fields` must be
+    /// the complete, unmodified serialization of the crate's `LogData` —
+    /// nothing mapped, dropped or added by Peach.
     #[test]
-    fn raw_is_derived_from_fields_not_reserialized_independently() {
-        let entry = sample_log_data(0.0, "something happened", LogType::Error);
+    fn raw_record_is_the_unmodified_fields_json() {
+        let entry = sample_log_data(1.5e18, "something happened", LogType::Error);
+        let expected = serde_json::to_value(&entry).unwrap();
 
         let record = to_parsed_record(entry).unwrap();
 
-        // `raw` must round-trip to exactly the same JSON tree as `fields` —
-        // it's rendered from `fields`, not from a second independent
-        // serialization of the source `LogData`.
-        let raw_reparsed: serde_json::Value = serde_json::from_str(&record.raw).unwrap();
-        assert_eq!(raw_reparsed, record.fields);
+        assert_eq!(record.raw, Raw::SameAsFields);
+        assert_eq!(record.fields, expected);
     }
 
     #[test]

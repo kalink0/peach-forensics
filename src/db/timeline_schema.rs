@@ -1,14 +1,48 @@
 use duckdb::{Connection, Result};
 
+/// SQL for an entry's raw record text, for `log_entries AS le`: the `raw`
+/// column, or the `fields` JSON's text where `raw` is NULL
+/// ([`crate::model::log_entry::Raw::SameAsFields`]). Every query that reads
+/// or searches raw goes through this, so an entry whose raw record is its
+/// `fields` reads and matches exactly as if the text were stored twice.
+pub const RAW_TEXT_SQL: &str = "COALESCE(le.raw, CAST(le.fields AS VARCHAR))";
+
 /// Creates the bulk-timeline tables if they don't already exist:
-/// `log_entries`, `sources`, `import_tags`.
+/// `log_entries`, `sources`, `import_tags`, and migrates an existing
+/// session's tables to the current schema.
 ///
 /// `event_id_source` / `source_file_id` are `VARCHAR` holding the string
 /// form of the UUID from [`crate::model::event_id::SourceFileId`], not a
-/// `BIGINT` as originally sketched. `raw` carries `NOT NULL`: normalization
-/// must never lose the original source data.
+/// `BIGINT` as originally sketched.
+///
+/// `raw` is NULL exactly when the raw record is the entry's `fields` JSON
+/// ([`crate::model::log_entry::Raw::SameAsFields`]); the `CHECK` makes sure
+/// an entry never has neither. For AUL that halves the database: on a real
+/// iOS archive of 6.4 million entries, `raw` and `fields` each took 7.7 GB
+/// of a 16.8 GiB session file and were identical in every row.
 pub fn setup_timeline_schema(conn: &Connection) -> Result<()> {
-    setup_timeline_schema_in(conn, "")
+    setup_timeline_schema_in(conn, "")?;
+    migrate_raw_nullable(conn)
+}
+
+/// Sessions created before `raw` could be NULL have `raw VARCHAR NOT
+/// NULL` and no `CHECK`. Dropping the `NOT NULL` lets new entries store
+/// their raw record once; existing rows are not touched, so they keep their
+/// stored `raw` text. DuckDB cannot add a `CHECK` to an existing table, so
+/// such a session relies on [`crate::model::log_entry::Raw`] alone, which
+/// never produces an entry without `fields`.
+fn migrate_raw_nullable(conn: &Connection) -> Result<()> {
+    let is_nullable: bool = conn.query_row(
+        "SELECT is_nullable FROM duckdb_columns()
+         WHERE database_name = current_database() AND schema_name = 'main'
+           AND table_name = 'log_entries' AND column_name = 'raw'",
+        [],
+        |row| row.get(0),
+    )?;
+    if !is_nullable {
+        conn.execute_batch("ALTER TABLE log_entries ALTER COLUMN raw DROP NOT NULL;")?;
+    }
+    Ok(())
 }
 
 /// Same DDL as [`setup_timeline_schema`], with every table name prefixed by
@@ -31,9 +65,10 @@ pub fn setup_timeline_schema_in(conn: &Connection, catalog_prefix: &str) -> Resu
             timestamp_utc     TIMESTAMP NOT NULL,
             level             VARCHAR,
             message           VARCHAR,
-            raw               VARCHAR NOT NULL,
+            raw               VARCHAR,
             fields            JSON,
-            PRIMARY KEY (event_id_source, event_id_seq)
+            PRIMARY KEY (event_id_source, event_id_seq),
+            CHECK (raw IS NOT NULL OR fields IS NOT NULL)
         );
 
         CREATE TABLE IF NOT EXISTS {catalog_prefix}sources (
@@ -59,7 +94,7 @@ pub fn setup_timeline_schema_in(conn: &Connection, catalog_prefix: &str) -> Resu
 mod tests {
     use super::*;
     use crate::model::event_id::{EventId, SequenceCounter, SequenceNumber, SourceFileId};
-    use crate::model::log_entry::LogEntry;
+    use crate::model::log_entry::{LogEntry, Raw};
     use chrono::{TimeZone, Utc};
     use duckdb::params;
 
@@ -93,7 +128,7 @@ mod tests {
             timestamp_utc: Utc.with_ymd_and_hms(2026, 7, 28, 12, 0, 0).unwrap(),
             level: Some("ERROR".to_string()),
             message: Some("something failed".to_string()),
-            raw: "2026-07-28T12:00:00Z ERROR something failed".to_string(),
+            raw: Raw::Text("2026-07-28T12:00:00Z ERROR something failed".to_string()),
             fields: serde_json::json!({"subsystem": "com.example.peach"}),
         };
 
@@ -107,7 +142,7 @@ mod tests {
                 entry.timestamp_utc.naive_utc(),
                 entry.level,
                 entry.message,
-                entry.raw,
+                entry.raw.column_value(),
                 entry.fields,
             ],
         )
@@ -133,7 +168,7 @@ mod tests {
                     timestamp_utc: timestamp_utc.and_utc(),
                     level: row.get(3)?,
                     message: row.get(4)?,
-                    raw: row.get(5)?,
+                    raw: Raw::Text(row.get(5)?),
                     fields,
                 })
             })
@@ -204,25 +239,122 @@ mod tests {
         assert_eq!(tag_value, "auth_failure");
     }
 
+    fn noon() -> chrono::NaiveDateTime {
+        Utc.with_ymd_and_hms(2026, 7, 28, 12, 0, 0)
+            .unwrap()
+            .naive_utc()
+    }
+
+    fn raw_text(conn: &Connection, seq: i64) -> String {
+        conn.query_row(
+            &format!("SELECT {RAW_TEXT_SQL} FROM log_entries AS le WHERE le.event_id_seq = ?"),
+            params![seq],
+            |row| row.get(0),
+        )
+        .unwrap()
+    }
+
     #[test]
-    fn raw_is_required_by_schema() {
+    fn entry_without_raw_and_without_fields_is_rejected() {
         let conn = open_test_db();
-        let source_file_id = sample_source_file_id();
 
         let result = conn.execute(
             "INSERT INTO log_entries
-                (event_id_source, event_id_seq, timestamp_utc, raw)
-             VALUES (?, ?, ?, NULL)",
-            params![
-                source_file_id.to_string(),
-                0i64,
-                Utc.with_ymd_and_hms(2026, 7, 28, 12, 0, 0)
-                    .unwrap()
-                    .naive_utc(),
-            ],
+                (event_id_source, event_id_seq, timestamp_utc, raw, fields)
+             VALUES (?, ?, ?, NULL, NULL)",
+            params![sample_source_file_id().to_string(), 0i64, noon()],
         );
 
         assert!(result.is_err());
+    }
+
+    /// The text a separate `raw` copy would have held is exactly what
+    /// `serde_json` writes for `fields` — the derived raw text must be
+    /// those same bytes, including non-ASCII text and number formatting.
+    #[test]
+    fn raw_of_a_same_as_fields_entry_reads_as_the_exact_fields_text() {
+        let conn = open_test_db();
+        let fields = serde_json::json!({
+            "message": "Größe: 1.50 MB",
+            "pid": 100,
+            "time": 1.7e18,
+            "nested": {"empty": [], "flag": false},
+        });
+
+        conn.execute(
+            "INSERT INTO log_entries
+                (event_id_source, event_id_seq, timestamp_utc, raw, fields)
+             VALUES (?, ?, ?, ?, ?)",
+            params![
+                sample_source_file_id().to_string(),
+                0i64,
+                noon(),
+                Raw::SameAsFields.column_value(),
+                fields,
+            ],
+        )
+        .unwrap();
+
+        assert_eq!(raw_text(&conn, 0), serde_json::to_string(&fields).unwrap());
+    }
+
+    #[test]
+    fn raw_text_of_a_text_entry_is_the_stored_text_not_the_fields() {
+        let conn = open_test_db();
+
+        conn.execute(
+            "INSERT INTO log_entries
+                (event_id_source, event_id_seq, timestamp_utc, raw, fields)
+             VALUES (?, ?, ?, 'the original line', '{\"k\":1}')",
+            params![sample_source_file_id().to_string(), 0i64, noon()],
+        )
+        .unwrap();
+
+        assert_eq!(raw_text(&conn, 0), "the original line");
+    }
+
+    /// A session created before `raw` could be NULL: its rows keep their
+    /// stored text, and it accepts NULL-`raw` entries after setup.
+    #[test]
+    fn setup_migrates_a_session_with_a_not_null_raw_column() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE log_entries (
+                event_id_source   VARCHAR NOT NULL,
+                event_id_seq      BIGINT NOT NULL,
+                timestamp_utc     TIMESTAMP NOT NULL,
+                level             VARCHAR,
+                message           VARCHAR,
+                raw               VARCHAR NOT NULL,
+                fields            JSON,
+                PRIMARY KEY (event_id_source, event_id_seq)
+            );",
+        )
+        .unwrap();
+        let source = sample_source_file_id().to_string();
+        let insert = "INSERT INTO log_entries
+                (event_id_source, event_id_seq, timestamp_utc, raw, fields)
+             VALUES (?, ?, ?, ?, '{\"k\":1}')";
+        conn.execute(insert, params![source, 0i64, noon(), "old raw"])
+            .unwrap();
+        assert!(
+            conn.execute(insert, params![source, 1i64, noon(), Option::<&str>::None])
+                .is_err()
+        );
+
+        setup_timeline_schema(&conn).unwrap();
+        // Idempotent on an already migrated session.
+        setup_timeline_schema(&conn).unwrap();
+
+        conn.execute(insert, params![source, 1i64, noon(), Option::<&str>::None])
+            .unwrap();
+        assert_eq!(raw_text(&conn, 0), "old raw");
+        assert_eq!(raw_text(&conn, 1), "{\"k\":1}");
+        // The primary key survives the migration.
+        assert!(
+            conn.execute(insert, params![source, 0i64, noon(), "dup"])
+                .is_err()
+        );
     }
 
     /// Regression test for the CTAS pitfall documented on
