@@ -37,7 +37,12 @@ sha2 = "0.11.0"
 thiserror = "2.0.19"
 toml = "1.1.3"
 toml_edit = "0.25"
-ureq = { version = "3.4.0", features = ["json"] }
+# Held below 3.6: from 3.6.0 its `rustls` feature switches the crypto
+# backend from ring to aws-lc-rs (aws-lc-sys, a large C library with its own
+# build requirements and licenses). DuckDB's build script enables that same
+# feature, so only a version bound keeps ring. Lifting it needs the aws-lc
+# license texts under licenses/crates/ and a green build on all platforms.
+ureq = { version = ">=3.4.0, <3.6", features = ["json"] }
 uuid = { version = "1.24.0", features = ["v4"] }
 walkdir = "2.5.0"
 zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }

@@ -98,6 +98,58 @@ mod tests {
     use chrono::{TimeZone, Utc};
     use duckdb::params;
 
+    use crate::test_support::TempFile;
+
+    fn storage_version(conn: &Connection) -> String {
+        conn.query_row(
+            "SELECT tags['storage_version'] FROM duckdb_databases()
+             WHERE database_name = current_database()",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+    }
+
+    /// New session files use DuckDB's v2 storage format, which compresses
+    /// `fields`: on a real AUL session of 6.4 million entries the file was
+    /// 4.18 GB instead of 9.39 GB in the v1 format, and free-text and
+    /// `raw~` searches were about two to three times faster. Peach opens
+    /// session files with DuckDB's defaults, so this pins that default: a
+    /// compatibility setting added later would silently bring back the
+    /// uncompressed format.
+    #[test]
+    fn a_new_session_file_uses_the_v2_storage_format() {
+        let file = TempFile::new("timeline_schema", "new.duckdb");
+        let conn = Connection::open(&file).unwrap();
+        setup_timeline_schema(&conn).unwrap();
+
+        assert_eq!(storage_version(&conn), "v2.0.0+");
+    }
+
+    /// A session created by an older Peach stays in its v1 format when
+    /// opened and written to: DuckDB never upgrades a file's format on its
+    /// own, so such a session stays readable by the Peach that made it.
+    #[test]
+    fn an_existing_v1_session_file_keeps_its_storage_format() {
+        let file = TempFile::new("timeline_schema", "v1.duckdb");
+        {
+            let conn = Connection::open_in_memory().unwrap();
+            conn.execute_batch(&format!(
+                "ATTACH '{}' AS old_session (STORAGE_VERSION 'v1.0.0');
+                 CREATE TABLE old_session.marker (a INTEGER);
+                 DETACH old_session;",
+                file.display()
+            ))
+            .unwrap();
+        }
+
+        let conn = Connection::open(&file).unwrap();
+        setup_timeline_schema(&conn).unwrap();
+        conn.execute_batch("CHECKPOINT;").unwrap();
+
+        assert_eq!(storage_version(&conn), "v1.0.0+");
+    }
+
     fn open_test_db() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         setup_timeline_schema(&conn).unwrap();
