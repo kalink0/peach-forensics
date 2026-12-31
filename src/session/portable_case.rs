@@ -1203,7 +1203,7 @@ mod tests {
             let mut writer = zip::ZipWriter::new(out_file);
             for i in 0..archive.len() {
                 let mut entry = archive.by_index(i).unwrap();
-                let name = entry.name().to_string();
+                let name = entry.name().unwrap().to_string();
                 let mut contents = Vec::new();
                 entry.read_to_end(&mut contents).unwrap();
                 if name == "case.duckdb" {

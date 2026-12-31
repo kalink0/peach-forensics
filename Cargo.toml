@@ -23,13 +23,13 @@ fluent-syntax = "0.12.0"
 i18n-embed = { version = "0.16.0", features = ["fluent-system"] }
 i18n-embed-fl = "0.10.1"
 jiff = "0.2.35"
-lz4_flex = { version = "0.14.0", default-features = false, features = ["safe-decode", "safe-encode", "std"] }
+lz4_flex = { version = "1.0.1", default-features = false, features = ["std"] }
 macos-unifiedlogs = "0.7.0"
 pollster = "0.4.0"
 rayon = "1.12.0"
 regex = "1.13.1"
 rfd = "0.17.2"
-rusqlite = { version = "0.40.1", features = ["bundled"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 rust-embed = "8.13.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
@@ -45,7 +45,7 @@ toml_edit = "0.25"
 ureq = { version = ">=3.4.0, <3.6", features = ["json"] }
 uuid = { version = "1.24.0", features = ["v4"] }
 walkdir = "2.5.0"
-zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [build-dependencies]
 # Only for stamping PEACH_BUILD_DATE (build.rs) — same version already
