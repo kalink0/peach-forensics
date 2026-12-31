@@ -54,3 +54,14 @@ chrono = "0.4.45"
 
 [target."cfg(windows)".build-dependencies]
 winresource = "0.1.31"
+
+# Debug and test builds keep their runtime checks (overflow checks,
+# debug_assert!), but not full debugger info: with it, for every dependency
+# including DuckDB's bundled C++, the debug binary alone grew past 1 GB and
+# the CI's arm64 runner ran out of resources while linking. Peach's own code
+# keeps line tables, so a panic's backtrace still shows file and line.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
