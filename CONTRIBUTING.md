@@ -66,7 +66,7 @@ of its own.
 Every download contains `LICENSE` and `THIRD-PARTY-LICENSES`. After changing
 dependencies, `about.toml` or anything under `licenses/`, regenerate the latter:
 
-    cargo install --locked cargo-about@0.9.3
+    cargo install --locked cargo-about@0.9.3 --features cli
     python3 scripts/gen_third_party_licenses.py
 
 This compiles no part of Peach. CI fails if the file is stale, and the release and

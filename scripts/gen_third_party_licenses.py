@@ -14,7 +14,7 @@ Run after changing dependencies, about.toml or licenses/:
 
     python3 scripts/gen_third_party_licenses.py
 
-Needs cargo and `cargo install --locked cargo-about@0.9.3`. Compiles nothing.
+Needs cargo and `cargo install --locked cargo-about@0.9.3 --features cli`. Compiles nothing.
 
 `--check` needs neither: it only compares the fingerprint stored in
 THIRD-PARTY-LICENSES with the current inputs, and is what CI runs. Peach's

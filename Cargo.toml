@@ -23,13 +23,13 @@ fluent-syntax = "0.12.0"
 i18n-embed = { version = "0.16.0", features = ["fluent-system"] }
 i18n-embed-fl = "0.10.1"
 jiff = "0.2.35"
-lz4_flex = { version = "0.14.0", default-features = false, features = ["safe-decode", "safe-encode", "std"] }
+lz4_flex = { version = "1.0.1", default-features = false, features = ["std"] }
 macos-unifiedlogs = "0.7.0"
 pollster = "0.4.0"
 rayon = "1.12.0"
 regex = "1.13.1"
 rfd = "0.17.2"
-rusqlite = { version = "0.40.1", features = ["bundled"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 rust-embed = "8.13.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.151"
@@ -37,10 +37,15 @@ sha2 = "0.11.0"
 thiserror = "2.0.19"
 toml = "1.1.3"
 toml_edit = "0.25"
-ureq = { version = "3.4.0", features = ["json"] }
+# Held below 3.6: from 3.6.0 its `rustls` feature switches the crypto
+# backend from ring to aws-lc-rs (aws-lc-sys, a large C library with its own
+# build requirements and licenses). DuckDB's build script enables that same
+# feature, so only a version bound keeps ring. Lifting it needs the aws-lc
+# license texts under licenses/crates/ and a green build on all platforms.
+ureq = { version = ">=3.4.0, <3.6", features = ["json"] }
 uuid = { version = "1.24.0", features = ["v4"] }
 walkdir = "2.5.0"
-zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [build-dependencies]
 # Only for stamping PEACH_BUILD_DATE (build.rs) — same version already
@@ -49,3 +54,14 @@ chrono = "0.4.45"
 
 [target."cfg(windows)".build-dependencies]
 winresource = "0.1.31"
+
+# Debug and test builds keep their runtime checks (overflow checks,
+# debug_assert!), but not full debugger info: with it, for every dependency
+# including DuckDB's bundled C++, the debug binary alone grew past 1 GB and
+# the CI's arm64 runner ran out of resources while linking. Peach's own code
+# keeps line tables, so a panic's backtrace still shows file and line.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
