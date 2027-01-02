@@ -1,21 +1,39 @@
 #!/usr/bin/env python3
 """Generates docs/rules-reference.md from rules/examples/*.toml — reads the
 actual TOML files (not a hand-transcribed summary), so it can't drift from
-what's actually shipped. Run after adding/editing a rule file, from
-anywhere: `python3 scripts/gen_rules_reference.py`."""
+what's actually shipped — and docs/rule-history.md, one section per rule with
+every version it had, built from rules/CHANGELOG.md. Run after adding/editing
+a rule file, from anywhere: `python3 scripts/gen_rules_reference.py`.
+`--check` only compares and exits 1 when either file is out of date."""
 
+import argparse
+import re
+import sys
 import tomllib
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RULES_DIR = REPO_ROOT / "rules" / "examples"
+CHANGELOG_PATH = REPO_ROOT / "rules" / "CHANGELOG.md"
 OUT_PATH = REPO_ROOT / "docs" / "rules-reference.md"
+HISTORY_PATH = REPO_ROOT / "docs" / "rule-history.md"
+REPO_URL = "https://github.com/kalink0/peach-forensics"
+
+FAMILIES = (
+    ("aul_", "AUL"),
+    ("evtx_", "EVTX"),
+    ("journald_", "journald"),
+    ("intrusion_log_", "Android Intrusion Log"),
+    ("biome_", "Apple Biome"),
+)
 
 
 def load_rule(path: Path) -> dict:
     with open(path, "rb") as f:
         data = tomllib.load(f)
-    return data["rule"]
+    rule = data["rule"]
+    rule["_file"] = path.name
+    return rule
 
 
 def format_match(match: dict) -> str:
@@ -71,11 +89,154 @@ def build_table(rows: list[dict]) -> str:
         desc = r.get("description", "")
         tag = r["tag"]["value"]
         match = format_match(r["match"])
-        lines.append(f"| `{name}` | {match} | `{tag}` | {desc} |")
+        lines.append(f"| [`{name}`](rule-history.md#{name}) | {match} | `{tag}` | {desc} |")
     return "\n".join(lines)
 
 
+# `rule_name` vN, optionally → vM; `rule_name` (was vN) — the same notation the
+# Rust test in src/tagging/rules_changelog.rs replays.
+VERSION_TOKEN = re.compile(r"`([a-z0-9_]+)` v(\d+)(?: → v(\d+))?")
+REMOVED_TOKEN = re.compile(r"`([a-z0-9_]+)` \(was v(\d+)\)")
+BACKTICKED = re.compile(r"`([a-z0-9_]+)`")
+
+
+def changelog_anchor(heading: str) -> str:
+    """GitHub's heading anchor: lowercase, punctuation other than `-` and
+    spaces dropped, spaces to `-` ("v5 - 2027-01-01" → "v5---2027-01-01")."""
+    kept = re.sub(r"[^a-z0-9 \-]", "", heading.lower())
+    return kept.replace(" ", "-")
+
+
+def rule_events(changelog: str, known_names: set[str]) -> dict[str, list[dict]]:
+    """Per rule name, every changelog entry that concerns it, in file order
+    (newest pack first): added, changed, removed, and notes naming it."""
+    events: dict[str, list[dict]] = {}
+    pack = None
+    sub = None
+    for line in changelog.splitlines():
+        if line.startswith("## "):
+            heading = line[3:].strip()
+            label = "Unreleased" if heading == "Unreleased" else heading.split(" - ")[0]
+            date = "" if heading == "Unreleased" else heading.split(" - ", 1)[1]
+            pack = {"label": label, "date": date, "anchor": changelog_anchor(heading)}
+            sub = None
+            continue
+        if line.startswith("### "):
+            sub = line[4:].strip()
+            continue
+        if pack is None or not line.startswith("- "):
+            continue
+        text = line[2:]
+        if sub == "Added":
+            first = VERSION_TOKEN.search(text)
+            desc = text[: first.start()].rstrip(" :") if first else ""
+            for m in VERSION_TOKEN.finditer(text):
+                events.setdefault(m[1], []).append(
+                    {"pack": pack, "kind": "added", "version": m[2], "text": desc}
+                )
+        elif sub == "Changed":
+            for m in VERSION_TOKEN.finditer(text):
+                if m[3]:
+                    what = text.split(" — ", 1)[1] if " — " in text else ""
+                    events.setdefault(m[1], []).append(
+                        {"pack": pack, "kind": "changed", "from": m[2], "version": m[3], "text": what}
+                    )
+        elif sub == "Removed":
+            for m in REMOVED_TOKEN.finditer(text):
+                what = text.split(" — ", 1)[1] if " — " in text else ""
+                events.setdefault(m[1], []).append(
+                    {"pack": pack, "kind": "removed", "version": m[2], "text": what}
+                )
+        else:
+            for name in dict.fromkeys(BACKTICKED.findall(text)):
+                if name in known_names:
+                    events.setdefault(name, []).append({"pack": pack, "kind": "note", "text": text})
+    return events
+
+
+def build_history(rules: list[dict], changelog: str) -> str:
+    current = {r["name"]: r for r in rules}
+    all_names = set(current)
+    events = rule_events(changelog, all_names)
+    all_names |= set(events)
+
+    out = [
+        "# Rule history",
+        "",
+        "Every version each built-in tagging rule has had, and what changed. Find a "
+        "rule by its name with your browser's search (Ctrl+F / ⌘F); on GitHub, the "
+        "outline button at the top of this page lists every rule. Peach's Activity Log "
+        "records which version of each rule set tags in a load or re-tag: look that "
+        "version up here. \"File history\" shows the exact text of the rule file at "
+        "every change.",
+        "",
+        "A re-tag replaces all rule-based tags with the result of the active rules, so "
+        "a rule that changed between two runs can tag different entries. Analyst tags "
+        "and notes are not affected.",
+        "",
+        "Generated by `scripts/gen_rules_reference.py` from "
+        "[rules/CHANGELOG.md](../rules/CHANGELOG.md) and `rules/examples/*.toml`; "
+        "don't edit by hand. Match conditions of the current versions: "
+        "[rules-reference.md](rules-reference.md).",
+        "",
+    ]
+    for prefix, family in FAMILIES:
+        names = sorted(n for n in all_names if n.startswith(prefix))
+        if not names:
+            continue
+        out += [f"## {family} ({len(names)})", ""]
+        for name in names:
+            out += [f"### {name}", ""]
+            rule = current.get(name)
+            if rule:
+                path = f"rules/examples/{rule['_file']}"
+                out.append(
+                    f"Current version **v{rule['version']}** · tag `{rule['tag']['value']}` · "
+                    f"[rule file](../{path}) · [file history]({REPO_URL}/commits/main/{path})"
+                )
+            else:
+                out.append("No longer shipped.")
+            out.append("")
+            for e in events.get(name, []):
+                p = e["pack"]
+                label = "unreleased changes" if p["label"] == "Unreleased" else f"pack {p['label']}"
+                where = f"[{label}](../rules/CHANGELOG.md#{p['anchor']})"
+                if p["date"]:
+                    where += f" ({p['date']})"
+                text = e["text"]
+                if text and text[-1] not in ".)":
+                    text += "."
+                if e["kind"] == "added":
+                    out.append(f"- **v{e['version']}** — added in {where}. {text}".rstrip())
+                elif e["kind"] == "changed":
+                    out.append(f"- **v{e['from']} → v{e['version']}** — {where}: {text}".rstrip())
+                elif e["kind"] == "removed":
+                    out.append(f"- **removed** (was v{e['version']}) — {where}. {text}".rstrip())
+                else:
+                    out.append(f"- Note in {where}: {text}")
+            if not events.get(name):
+                out.append("- Not listed in any rule pack yet.")
+            out.append("")
+    return "\n".join(out)
+
+
+def write_or_check(path: Path, content: str, check: bool) -> bool:
+    """Writes `content`, or with `check` only reports whether it differs."""
+    if check:
+        current = path.read_text() if path.exists() else None
+        if current != content:
+            print(f"{path.relative_to(REPO_ROOT)} is out of date — run python3 scripts/gen_rules_reference.py")
+            return False
+        return True
+    path.write_text(content)
+    return True
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="only check that the generated files are current")
+    args = parser.parse_args()
+
     aul_files = sorted(RULES_DIR.glob("aul_*.toml"))
     evtx_files = sorted(RULES_DIR.glob("evtx_*.toml"))
     journald_files = sorted(RULES_DIR.glob("journald_*.toml"))
@@ -102,7 +263,8 @@ def main():
         "files, not a hand-transcribed summary that can drift from them. "
         "Regenerate (`python3 scripts/gen_rules_reference.py`) after "
         "adding/editing a rule file rather than hand-editing this doc "
-        "directly."
+        "directly. Every version a rule has had: click its name, or see "
+        "[rule-history.md](rule-history.md)."
     )
     out.append("")
     out.append(
@@ -200,9 +362,17 @@ def main():
     out.append(build_table(biome_rules))
     out.append("")
 
-    OUT_PATH.write_text("\n".join(out))
+    all_rules = aul_rules + evtx_rules + journald_rules + intrusion_log_rules + biome_rules
+    history = build_history(all_rules, CHANGELOG_PATH.read_text())
+    ok = write_or_check(OUT_PATH, "\n".join(out), args.check)
+    ok = write_or_check(HISTORY_PATH, history, args.check) and ok
+    if args.check:
+        if not ok:
+            sys.exit(1)
+        print("rules-reference.md and rule-history.md are up to date")
+        return
     print(
-        f"wrote {OUT_PATH} ({len(aul_rules)} AUL + {len(evtx_rules)} EVTX + "
+        f"wrote {OUT_PATH} and {HISTORY_PATH} ({len(aul_rules)} AUL + {len(evtx_rules)} EVTX + "
         f"{len(journald_rules)} journald + {len(intrusion_log_rules)} "
         f"intrusion_log + {len(biome_rules)} biome rules)"
     )

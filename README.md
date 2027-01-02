@@ -135,7 +135,10 @@ published research and primary sources, not re-derived from scratch. Curated
 updates to them are published independently of Peach itself at
 [kalink0/peach-rules](https://github.com/kalink0/peach-rules) — see
 **File → Rule packs...** in the app, or that repo's own README for the bundle/
-version format if you just want the rules for something other than Peach:
+version format if you just want the rules for something other than Peach. What
+changed in each pack is in [rules/CHANGELOG.md](rules/CHANGELOG.md), every version
+of a single rule in [docs/rule-history.md](docs/rule-history.md).
+The sources per family:
 
 - **AUL** — most predicates sourced from ["Apple Unified Log Predicates in
   iLEAPP: The

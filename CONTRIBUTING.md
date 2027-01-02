@@ -16,11 +16,11 @@ Requires a Rust toolchain (stable) and a C/C++ compiler + CMake — DuckDB and S
 ## Running the checks
 
 ```bash
-just check            # cargo fmt --check + clippy -D warnings + test, same as CI
+just check            # license list, rules docs, fmt --check, clippy -D warnings, tests — same as CI
 just fmt               # auto-format
 ```
 
-Or individually: `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --all-features`. CI runs all three on every push to `main` and every pull request — a pull request should pass all three before review.
+Or individually: `python3 scripts/gen_third_party_licenses.py --check`, `python3 scripts/gen_rules_reference.py --check`, `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --all-features`. CI runs them on every pull request (and when started by hand) — a pull request should pass all of them before review.
 
 ## Builds
 
@@ -45,21 +45,30 @@ semantics). To add or extend one:
 2. Every rule needs `version = "1"` in `[rule]` (bump it, e.g. `"2"`, when editing an
    *existing* rule's `match`/`tag` semantics — this is what the "Rule packs..." update
    preview diffs against, see
-   [docs/design/rule-pack-updates.md](docs/design/rule-pack-updates.md)). A brand-new
-   rule starts at `"1"`.
-3. Cite where the predicate/message text actually came from in a header comment —
+   [docs/user-guide.md#updating-the-built-in-rule-packs](docs/user-guide.md#updating-the-built-in-rule-packs)).
+   A brand-new rule starts at `"1"`.
+3. List the change in [rules/CHANGELOG.md](rules/CHANGELOG.md) under `## Unreleased`:
+   a new rule under `### Added` as `` `rule_name` v1 ``, a version bump under
+   `### Changed` as `` `rule_name` v1 → v2 `` with one sentence on what it now matches
+   differently, a deleted rule under `### Removed` as `` `rule_name` (was v2) ``. A test
+   replays the changelog and fails if it doesn't match the shipped rule files.
+4. Cite where the predicate/message text actually came from in a header comment —
    prefer the real source (official docs, the tool's own logging code, a specific
    research write-up) over a paraphrased summary; see any existing rule file for the
    citation style.
-4. Add or extend a test in `src/tagging/rule.rs`/`src/tagging/builtin.rs` matching the
+5. Add or extend a test in `src/tagging/rule.rs`/`src/tagging/builtin.rs` matching the
    new predicate against a realistic message/record, not just that the TOML parses.
-5. Run `python3 scripts/gen_rules_reference.py` afterward to regenerate
-   `docs/rules-reference.md` from the actual shipped files — don't hand-edit that file.
+6. Run `python3 scripts/gen_rules_reference.py` afterward to regenerate
+   `docs/rules-reference.md` and `docs/rule-history.md` from the shipped files and
+   `rules/CHANGELOG.md` — don't hand-edit them. CI fails when they are out of date.
 
 Rules are edited here, in `peach-forensics` — not in
 [kalink0/peach-rules](https://github.com/kalink0/peach-rules), which only publishes
 versioned snapshots of this directory as downloadable bundles and has no rule content
-of its own.
+of its own. Before a pack is built, rename `## Unreleased` in `rules/CHANGELOG.md` to
+`## vN - YYYY-MM-DD` in the commit the pack is built from; `scripts/publish_rule_pack.py`
+refuses to build without that section and puts it at the top of the pack's release
+notes.
 
 ## Third-party licenses
 

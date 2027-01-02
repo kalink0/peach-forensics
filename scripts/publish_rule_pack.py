@@ -27,10 +27,13 @@ the peach-rules CI workflow does.
 Output goes to dist/peach-rules-v{N}.zip (gitignored — a build artifact,
 not something to commit) plus dist/peach-rules-v{N}/manifest.toml and the
 included files, unzipped, for inspection before publishing, and
-dist/peach-rules-v{N}-notes.md — a rule-name-to-version table meant to be
-passed straight to `gh release create --notes-file`, so the release page
-itself answers "which version is rule X at in this pack?" without anyone
-downloading and unzipping the bundle first.
+dist/peach-rules-v{N}-notes.md — the pack's section of rules/CHANGELOG.md
+plus a rule-name-to-version table, meant to be passed straight to
+`gh release create --notes-file`, so the release page itself answers "what
+changed, and which version is rule X at in this pack?" without anyone
+downloading and unzipping the bundle first. The bundle also carries the whole
+rules/CHANGELOG.md. The script refuses to build without a `## v{N}` section
+in it.
 
 Run: python3 scripts/publish_rule_pack.py [--version N] [--min-peach-version X.Y.Z]
 """
@@ -58,6 +61,12 @@ PORTED_LICENSES_DIR = REPO_ROOT / "licenses" / "ported"
 # preview, later versions leave it out. Loading rules only ever looks at
 # *.toml files, in every version.
 LICENSE_ENTRY_NAME = "(license texts, not a rule)"
+# rules/CHANGELOG.md travels in the bundle the same way, under its own name,
+# so a machine that only ever gets the ZIP (air-gapped) can still read what
+# changed. Peach 2027.1.0 and later leave it out of the update preview like
+# the license files (only *.toml entries are rules there).
+CHANGELOG_PATH = REPO_ROOT / "rules" / "CHANGELOG.md"
+CHANGELOG_ENTRY_NAME = "(rule changelog, not a rule)"
 # The projects the rules themselves draw on. ccl_segb is ported into Peach's
 # parser, not into any rule.
 RULE_SOURCES = ("iLEAPP", "DLEAPP")
@@ -119,6 +128,32 @@ def third_party_notices() -> str:
     return f"\n{'-' * 78}\n\n".join(parts)
 
 
+def changelog_section(pack_version: int) -> str:
+    """The body of rules/CHANGELOG.md's `## v{pack_version} - …` section.
+
+    Refuses to build without one, and while `## Unreleased` still lists
+    changes: the bundle is a snapshot of rules/examples/, so changes left
+    under Unreleased would ship in this pack without being named in its
+    section. The section's consistency with the rule files themselves is
+    checked by the test in src/tagging/rules_changelog.rs."""
+    text = CHANGELOG_PATH.read_text()
+    sections = re.split(r"^## ", text, flags=re.MULTILINE)[1:]
+    for section in sections:
+        heading, _, body = section.partition("\n")
+        if heading.strip() == "Unreleased" and re.search(r"^- ", body, re.MULTILINE):
+            raise SystemExit(
+                f"{CHANGELOG_PATH} still lists changes under '## Unreleased' — rename "
+                f"that heading to '## v{pack_version} - {date.today().isoformat()}' "
+                "in the commit the pack is built from"
+            )
+        if re.fullmatch(rf"v{pack_version} - \d{{4}}-\d{{2}}-\d{{2}}", heading.strip()):
+            return body.strip()
+    raise SystemExit(
+        f"{CHANGELOG_PATH} has no '## v{pack_version} - YYYY-MM-DD' section — "
+        "describe the pack's rule changes there before building it"
+    )
+
+
 def sha256_of(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -167,16 +202,25 @@ def source_commit() -> str:
     return result.stdout.strip()
 
 
-def write_release_notes(dest: Path, entries: list[dict]) -> None:
-    """A per-rule name-to-version table, written as the GitHub release's
-    own notes body — visible directly on the release page, no download or
-    unzip needed to answer "which version is rule X at in this pack?".
-    Sorted by rule name, not file order, for easy scanning/diffing between
-    releases."""
+def write_release_notes(dest: Path, entries: list[dict], changes: str) -> None:
+    """The GitHub release's own notes body: this pack's section of
+    rules/CHANGELOG.md first (what changed and what that means for tags),
+    then a per-rule name-to-version table — visible directly on the release
+    page, no download or unzip needed to answer "which version is rule X at
+    in this pack?". Sorted by rule name, not file order, for easy
+    scanning/diffing between releases."""
+    commit = source_commit()
     lines = [
-        f"Built from kalink0/peach-forensics@{source_commit()}. See that "
+        f"Built from kalink0/peach-forensics@{commit}. See that "
         "repo's rules/examples/ for the individual rule sources and "
         "citations.",
+        "",
+        "## Changes in this pack",
+        "",
+        changes,
+        "",
+        "Earlier packs: `CHANGELOG.md` in this bundle, or "
+        f"[rules/CHANGELOG.md](https://github.com/kalink0/peach-forensics/blob/{commit}/rules/CHANGELOG.md).",
         "",
         "## Rule versions in this pack",
         "",
@@ -224,6 +268,7 @@ def main() -> None:
     pack_version = args.version if args.version is not None else next_pack_version()
     min_peach_version = args.min_peach_version or current_peach_version()
 
+    changes = changelog_section(pack_version)
     files = rule_files()
     entries = []
     for path in files:
@@ -260,19 +305,28 @@ def main() -> None:
         }
         for name in ("LICENSE", "THIRD-PARTY-NOTICES")
     ]
+    shutil.copy2(CHANGELOG_PATH, staging_dir / "CHANGELOG.md")
+    extra_entries = license_entries + [
+        {
+            "name": "CHANGELOG.md",
+            "sha256": sha256_of(staging_dir / "CHANGELOG.md"),
+            "rule_name": CHANGELOG_ENTRY_NAME,
+            "rule_version": "1",
+        }
+    ]
 
     manifest_path = staging_dir / "manifest.toml"
-    write_manifest(manifest_path, pack_version, min_peach_version, entries + license_entries)
+    write_manifest(manifest_path, pack_version, min_peach_version, entries + extra_entries)
 
     if zip_path.exists():
         zip_path.unlink()
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.write(manifest_path, manifest_path.name)
-        for entry in entries + license_entries:
+        for entry in entries + extra_entries:
             zf.write(staging_dir / entry["name"], entry["name"])
 
     notes_path = DIST_DIR / f"{bundle_name}-notes.md"
-    write_release_notes(notes_path, entries)
+    write_release_notes(notes_path, entries, changes)
 
     print(f"built {zip_path} ({len(entries)} rule files, pack_version={pack_version})")
     print(f"unzipped copy for inspection: {staging_dir}")

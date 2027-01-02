@@ -5,3 +5,5 @@ pub mod pack_diff;
 pub mod pack_update;
 pub mod rule;
 pub mod rule_file;
+#[cfg(test)]
+mod rules_changelog;

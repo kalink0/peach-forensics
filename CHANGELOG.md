@@ -2,6 +2,12 @@
 
 All notable changes to Peach will be documented in this file.
 
+## Unreleased
+
+### Documentation
+
+- **Rule pack changelog** — [rules/CHANGELOG.md](rules/CHANGELOG.md) lists, for every rule pack since v1, which rules were added, changed or removed, and what a changed rule now matches differently. Rule packs carry it as `CHANGELOG.md`, and a pack's release notes start with its section. A test keeps it in line with the shipped rule files. [docs/rule-history.md](docs/rule-history.md) shows every version of each rule on one page, and each rule name in the rules reference links there.
+
 ## v2027.1.0 - 2027-01-01
 
 **Focus:** Expanded AUL rule coverage (53 to 85 rules), reduced AUL session size and faster searches, improved handling of incomplete AUL extractions, and new tagging capabilities.

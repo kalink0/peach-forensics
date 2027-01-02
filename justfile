@@ -1,7 +1,15 @@
 # Local checks that mirror what CI runs — run before pushing.
 
 # Run everything CI checks.
-check: licenses-check fmt-check clippy test
+check: licenses-check rules-docs-check fmt-check clippy test
+
+# Fail if docs/rules-reference.md or docs/rule-history.md is out of date.
+rules-docs-check:
+    python3 scripts/gen_rules_reference.py --check
+
+# Regenerate docs/rules-reference.md and docs/rule-history.md.
+rules-docs:
+    python3 scripts/gen_rules_reference.py
 
 # Fail if THIRD-PARTY-LICENSES does not match the dependencies.
 licenses-check:

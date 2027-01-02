@@ -478,6 +478,16 @@ applied best-effort. After applying, Peach offers to **re-tag** the current sess
 immediately; skipping that just means the new rules only apply to sources loaded from now
 on, same as changing any other rule selection.
 
+What changed in each pack, rule by rule, and what a changed rule now matches
+differently is listed in [rules/CHANGELOG.md](../rules/CHANGELOG.md); to look up
+every version of one rule, for example one named in the Activity Log, use
+[rule-history.md](rule-history.md). Every pack
+carries the same file as `CHANGELOG.md`, so on a machine without network access it can
+be read in the downloaded ZIP, and a pack's release notes start with its section. A
+re-tag replaces all rule-based tags, so after applying a pack with changed rules, tags
+set with the previous pack can disappear or appear; analyst tags and notes are not
+affected.
+
 Beyond the built-in packs, every `*.toml` file directly in the configured
 [rules directory](#settings) — your own personal rule collection, see
 Settings — loads automatically, no selection needed. **Choose tagging rules

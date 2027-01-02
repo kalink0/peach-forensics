@@ -38,8 +38,8 @@ impl PackManifest {
     /// This manifest's `rule_name → rule_version` — the candidate side of
     /// `tagging::pack_diff::diff`'s comparison (the active side comes from
     /// `tagging::builtin::active_rule_versions`), for the "Rule packs..."
-    /// preview. Skips the license files a bundle also lists (`LICENSE`,
-    /// `THIRD-PARTY-NOTICES`): only `*.toml` files are rules.
+    /// preview. Skips the other files a bundle also lists (`LICENSE`,
+    /// `THIRD-PARTY-NOTICES`, `CHANGELOG.md`): only `*.toml` files are rules.
     pub fn rule_versions(&self) -> crate::tagging::pack_diff::RuleVersions {
         self.files
             .iter()
@@ -701,6 +701,44 @@ rule_version = \"2\"
         apply_bundle(bundle, &dest_dir).unwrap();
 
         assert!(dest_dir.join("aul_a.toml").is_file());
+
+        std::fs::remove_file(&zip_path).ok();
+        std::fs::remove_dir_all(&dest_dir).ok();
+    }
+
+    /// `scripts/publish_rule_pack.py` ships `rules/CHANGELOG.md` in every
+    /// bundle, listed in the manifest like the license files. It must load,
+    /// apply, and then be ignored as a rule.
+    #[test]
+    fn a_bundled_changelog_is_applied_but_never_loaded_as_a_rule() {
+        let rule_a: &[u8] = b"[rule]\nname = \"aul_a\"\nversion = \"1\"\n[rule.match]\nsourcetype = \"aul\"\n[rule.tag]\nvalue = \"a\"\n";
+        let changelog: &[u8] = b"# Rule pack changelog\n\n## v1 - 2026-09-01\n";
+        let mut manifest_toml = sample_manifest_toml(&[("aul_a.toml", rule_a)]);
+        manifest_toml.push_str(&format!(
+            "[[files]]\nname = \"CHANGELOG.md\"\nsha256 = \"{}\"\nrule_name = \"(rule changelog, not a rule)\"\nrule_version = \"1\"\n",
+            sha256_hex(changelog),
+        ));
+
+        let zip_path = temp_path("changelog-bundle", "zip");
+        write_test_zip(
+            &zip_path,
+            &[
+                ("manifest.toml", manifest_toml.as_bytes()),
+                ("aul_a.toml", rule_a),
+                ("CHANGELOG.md", changelog),
+            ],
+        );
+        let bundle = load_pack_bundle(&zip_path).unwrap();
+        // The update preview lists only the rule.
+        assert_eq!(bundle.manifest.rule_versions().len(), 1);
+
+        let dest_dir = temp_dir_path("changelog-bundle-dest");
+        apply_bundle(bundle, &dest_dir).unwrap();
+        assert!(dest_dir.join("CHANGELOG.md").is_file());
+
+        let rules = crate::tagging::builtin::active_builtin_rules(Some(&dest_dir));
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].rule.name, "aul_a");
 
         std::fs::remove_file(&zip_path).ok();
         std::fs::remove_dir_all(&dest_dir).ok();

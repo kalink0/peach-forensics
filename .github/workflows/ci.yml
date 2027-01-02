@@ -31,6 +31,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Third-party license list is current
         run: python3 scripts/gen_third_party_licenses.py --check
+      - name: Rules reference and rule history are current
+        run: python3 scripts/gen_rules_reference.py --check
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets --all-features -- -D warnings
 
